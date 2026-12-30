@@ -109,13 +109,13 @@ namespace Socium
             ui.Rect(0,50,width,1,0x69716aff);
             ui.Label("SOCIUM",19,12,19,Ink,true);
             ui.Rect(117,13,1,25,0x54605fff);
-            ui.Label(w.Shop!=null?"МАСТЕРСКАЯ":"ДВОР",133,17,13,Muted,true);
+            ui.Label(w.District!=null?"ПОСЁЛОК":w.Shop!=null?"МАСТЕРСКАЯ":"ДВОР",133,17,13,Muted,true);
             var day=new[]{"Сб","Вс","Пн","Вт","Ср","Чт","Пт"}[(int)((w.Tick+28800)/86400%7)];
             float top=width*.5f-210;
             bool evening=Rules.Daylight(w.Tick)<.41f;
-            ui.Label(evening?"Ночь":"Ясно",top,16,14,Muted);
+            ui.Label(w.District?.Rain(w.Tick)==true?"Ливень":evening?"Ночь":"Ясно",top,16,14,Muted);
             if(w.Shop!=null && host==null && client==null &&
-                Button(Waiting?"Стоп":ToNight?"До 21:00":"До 08:00",267,8,113,34,Waiting,14))
+                Button(Waiting?"Стоп":w.District!=null?!w.District.Settled?"До события":w.District.Dividend?"До 16:00":"До 08:00":ToNight?"До 21:00":"До 08:00",267,8,113,34,Waiting,14))
                 WaitUntilChange();
             ui.Label(day,top+69,16,14,Muted,true);
             ui.Label(Rules.Time(w.Tick),top+102,9,23,Ink,true);
@@ -128,6 +128,77 @@ namespace Socium
             ui.Label(w.AvailableWood.ToString(),width-152,13,17,Ink,true);
             ui.Label(Hosting?"Хост":Connected?"В сети":"Локально",width-99,16,14,Muted);
             float bottom=height-58;
+            if(w.District!=null) DistrictPanel();
+            else ClassicPanel(p,w);
+            Panel(0,bottom,width,58,Green);
+            float bar=width*.5f-387,by=bottom+9;
+            if(Button("Строить",bar,by,102,40,Tool!=Order.None)) SetTool(Tool==Order.None ? Order.Build : Order.None);
+            if(Button(Roof?"Снять крышу":"Крыша",bar+107,by,116,40,Roof)) Roof=!Roof;
+            if(Button("Журнал",bar+228,by,96,40,journal)) { journal=!journal; history=0; }
+            if(Button("Сохранения",bar+329,by,122,40,files)) { files=!files; network=false; }
+            if(Button("Кооператив",bar+456,by,122,40,network)) { network=!network; files=false; }
+            if(Button("Домой",bar+583,by,90,40)) { Follow=false; Camera=w.District==null?new Orbit():Street(); }
+            if(w.Shop!=null && Button("Шум",bar+678,by,96,40,acoustics)) { Roof=false; acoustics=!acoustics; }
+            if(Button("Новая игра",13,by,138,40)) BeginDraft();
+            if(Button("Звук",width-125,by,112,40,audioPanel)) audioPanel=!audioPanel;
+            if(audioPanel) SoundPanel();
+            if(Tool!=Order.None) ConstructionPanel(bar,bottom);
+            else if(!files && !network && !journal && Menu==Order.None)
+            {
+                string help=Follow?"F   Вернуться к участку":Speed==0?"Пауза   ·   Пробел продолжит игру":MarkRooms?
+                    "Охра   Зона пилы     /     Синий   За стеной":"ЛКМ   Выбрать     /     ПКМ   Приказ или разговор     /     Shift   В очередь";
+                ui.Rect(width*.5f-267,bottom-34,534,28,0x101414d9);
+                ui.Label(help,width*.5f,bottom-29,13,Ink,true,true);
+            }
+            if(journal) LogPanel();
+            if(files || network) SessionPanel();
+            if(Menu==Order.TownWork)
+            {
+                var job=Tasks.Get(pickedRepair);
+                string issue=World.JobError(w,job);
+                var m=menuAt/ui.Scale;
+                float x=Math.Clamp(m.X,18,width-264),y=Math.Clamp(m.Y,85,height-195);
+                Panel(x,y,246,112);
+                ui.Label(job.Name,x+12,y+9,15,Gold,true);
+                ui.Wrap(issue??$"Доски {job.Boards}    Детали {job.Parts}    {job.Fee/100} руб.",x+12,y+35,222,12,Ink);
+                if(Button(issue==null?"Поручить · "+p.FirstName:"Закрыть",x+10,y+69,226,33,true,13))
+                {
+                    if(issue==null) Send(Order.TownWork,index:(int)pickedRepair);
+                    Menu=Order.None;
+                }
+            }
+            else if(Menu==Order.Talk && w.Find(partner)!=null)
+            {
+                var other=w.Find(partner);
+                var m=menuAt/ui.Scale;
+                bool hurt=other.Upset(p.Id,w.Tick);
+                float x=Math.Clamp(m.X,18,width-283),y=Math.Clamp(m.Y,85,height-233);
+                Panel(x,y,262,hurt?153:125);
+                ui.Label(other.Name,x+14,y+11,16,Ink,true);
+                ui.Label($"Доверие к вам   {other.Trust(p.Id)}  /  100",x+14,y+40,13,Muted);
+                if(hurt) ui.Label("Мешала пила. Беречь сон?",x+14,y+65,13,Orange);
+                if(Button(hurt?"Извиниться и не шуметь":"Поддержать",x+11,y+(hurt?97:72),240,40,true))
+                    Send(hurt?Order.Apologize:Order.Talk);
+            }
+            else if(Menu!=Order.None)
+            {
+                var m=menuAt/ui.Scale;
+                float x=Math.Clamp(m.X,18,width-258), y=Math.Clamp(m.Y,85,height-193);
+                Panel(x,y,236,96);
+                ui.Label(Menu==Order.Eat?"Яблоко на столе":Menu==Order.Buy?"Тарелка пуста":Menu==Order.Sleep?"Кровать":Menu==Order.PickFruit?"Яблоня":Menu==Order.Timber?"Склад":Menu==Order.Assign || Menu==Order.Contract?"Верстак":p.Name,x+16,y+11,16,Ink,true);
+                string action=Menu==Order.Buy?"Яблоко · "+(p.FoodPrice/100)+" руб.":Menu==Order.Contract?"Взять заказ":Menu==Order.Assign?"Назначить на этап":Menu==Order.Timber?"6 досок · 96 руб.":Rules.Label(Menu);
+                if(Button(action,x+11,y+44,214,40,true)) Send(Menu,keys.Shift);
+            }
+            if(messageTime>0 || Timer.Debt>=2)
+            {
+                string s=messageTime>0?Message:"Замедление · долг "+(int)Timer.Debt+" тиков";
+                ui.Rect(width*.5f-263,91,526,51,Green,2);
+                ui.Wrap(s,width*.5f-244,99,493,14,Ink);
+            }
+        }
+
+        void ClassicPanel(Person p,WorldState w)
+        {
             float listH=people?45+w.People.Count*48:42;
             Panel(13,64,253,listH);
             ui.Label("ЖИЛЬЦЫ    "+w.People.Count,27,76,13,Muted,true);
@@ -169,63 +240,14 @@ namespace Socium
                 ui.Wrap(r.Outcome,27,next+39,224,13,Muted,4);
             }
             PersonPanel(p);
-            Panel(0,bottom,width,58,Green);
-            float bar=width*.5f-387,by=bottom+9;
-            if(Button("Строить",bar,by,102,40,Tool!=Order.None)) SetTool(Tool==Order.None ? Order.Build : Order.None);
-            if(Button(Roof?"Снять крышу":"Крыша",bar+107,by,116,40,Roof)) Roof=!Roof;
-            if(Button("Журнал",bar+228,by,96,40,journal)) { journal=!journal; history=0; }
-            if(Button("Сохранения",bar+329,by,122,40,files)) { files=!files; network=false; }
-            if(Button("Кооператив",bar+456,by,122,40,network)) { network=!network; files=false; }
-            if(Button("Домой",bar+583,by,90,40)) { Follow=false; Camera=new Orbit(); }
-            if(w.Shop!=null && Button("Шум",bar+678,by,96,40,acoustics)) { Roof=false; acoustics=!acoustics; }
-            if(Button("Новая игра",13,by,138,40)) BeginDraft();
-            if(Button("Звук",width-125,by,112,40,audioPanel)) audioPanel=!audioPanel;
-            if(audioPanel) SoundPanel();
-            if(Tool!=Order.None) ConstructionPanel(bar,bottom);
-            else if(!files && !network && !journal && Menu==Order.None)
-            {
-                string help=Follow?"F   Вернуться к участку":Speed==0?"Пауза   ·   Пробел продолжит игру":MarkRooms?
-                    "Охра   Зона пилы     /     Синий   За стеной":"ЛКМ   Выбрать     /     ПКМ   Приказ или разговор     /     Shift   В очередь";
-                ui.Rect(width*.5f-267,bottom-34,534,28,0x101414d9);
-                ui.Label(help,width*.5f,bottom-29,13,Ink,true,true);
-            }
-            if(journal) LogPanel();
-            if(files || network) SessionPanel();
-            if(Menu==Order.Talk && w.Find(partner)!=null)
-            {
-                var other=w.Find(partner);
-                var m=menuAt/ui.Scale;
-                bool hurt=other.Upset(p.Id,w.Tick);
-                float x=Math.Clamp(m.X,18,width-283),y=Math.Clamp(m.Y,85,height-233);
-                Panel(x,y,262,hurt?153:125);
-                ui.Label(other.Name,x+14,y+11,16,Ink,true);
-                ui.Label($"Доверие к вам   {other.Trust(p.Id)}  /  100",x+14,y+40,13,Muted);
-                if(hurt) ui.Label("Мешала пила. Беречь сон?",x+14,y+65,13,Orange);
-                if(Button(hurt?"Извиниться и не шуметь":"Поддержать",x+11,y+(hurt?97:72),240,40,true))
-                    Send(hurt?Order.Apologize:Order.Talk);
-            }
-            else if(Menu!=Order.None)
-            {
-                var m=menuAt/ui.Scale;
-                float x=Math.Clamp(m.X,18,width-258), y=Math.Clamp(m.Y,85,height-193);
-                Panel(x,y,236,96);
-                ui.Label(Menu==Order.Eat?"Яблоко на столе":Menu==Order.Buy?"Тарелка пуста":Menu==Order.Sleep?"Кровать":Menu==Order.PickFruit?"Яблоня":Menu==Order.Timber?"Склад":Menu==Order.Assign || Menu==Order.Contract?"Верстак":p.Name,x+16,y+11,16,Ink,true);
-                string action=Menu==Order.Buy?"Яблоко · "+(p.FoodPrice/100)+" руб.":Menu==Order.Contract?"Взять заказ":Menu==Order.Assign?"Назначить на этап":Menu==Order.Timber?"6 досок · 96 руб.":Rules.Label(Menu);
-                if(Button(action,x+11,y+44,214,40,true)) Send(Menu,keys.Shift);
-            }
-            if(messageTime>0 || Timer.Debt>=2)
-            {
-                string s=messageTime>0?Message:"Замедление · долг "+(int)Timer.Debt+" тиков";
-                ui.Rect(width*.5f-263,91,526,51,Green,2);
-                ui.Wrap(s,width*.5f-244,99,493,14,Ink);
-            }
         }
-
         string Task(Person p)
         {
             var a=p.Doing;
             if (a==null) return !p.Autonomous?"Ждёт приказа":p.Satiety<=30?"Хочет есть":p.Energy<=25?"Хочет спать":"Отдыхает";
             if (a.Phase==Phase.Waiting) return "Ждёт прохода";
+            if(a.Kind==Order.TownWork) return a.Stage==0?"За материалами":a.Why;
+            if(a.Kind==Order.Commute) return a.Stage==1?"Идёт на остановку":"В пути";
             if(a.Kind==Order.PickFruit) return "В сад за яблоком";
             if(a.Kind==Order.Break) return a.Phase==Phase.Using?"На перерыве":"Идёт отдыхать";
             if (a.Kind==Order.Talk) return a.Phase==Phase.Using?"Разговаривает":"Идёт поговорить";

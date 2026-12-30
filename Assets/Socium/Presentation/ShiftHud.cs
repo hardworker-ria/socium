@@ -9,10 +9,12 @@ namespace Socium
             if(Camera.Height<5 || Camera.Height>18 || Tool!=Order.None) return;
             foreach(var who in State.People)
             {
+                var d=State.District;
+                if(d!=null && who.Owner!=1 && d.Settled) continue;
                 bool asleep=who.Doing?.Kind==Order.Sleep && who.Doing.Phase==Phase.Using;
                 var point=(asleep?Project(State.Bed.X+.5f,.5f,State.Bed.Z+.1f):Project(who.X,.02f,who.Z))/ui.Scale;
                 float y=point.Y+9;
-                if(point.X<300 || point.X>width-320 || y<54 || y>height-112) continue;
+                if(point.X<(d==null?300:368) || point.X>width-320 || y<54 || y>height-112) continue;
                 float span=ui.Measure(who.FirstName,12,true)+21;
                 ui.Rect(point.X-span*.5f,y,span,23,0x15191cdf,2);
                 ui.Label(who.FirstName,point.X,y+3,12,who==Selected?Gold:Ink,true,true);

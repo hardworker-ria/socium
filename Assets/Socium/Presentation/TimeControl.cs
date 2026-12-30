@@ -13,10 +13,23 @@ namespace Socium
             { Tell("Дождитесь выполнения приказов, стройки и заказа."); return; }
             if(State.Roof.State==Reply.Open)
             { Tell("Сначала решите, что ответить Михаилу."); return; }
+            var d=State.District;
+            if(d!=null && !d.Settled && (World.ChoiceError(State,0)==null || World.ChoiceError(State,1)==null))
+            { Tell("Ответьте соседям или продолжите время обычным ходом."); return; }
             if(Timer.Speed==0) SpeedTo(resume);
             long now=(State.Tick+28800)%86400;
             until=State.Tick+(ToNight?75600:28800)-now;
             if(until<=State.Tick) until+=86400;
+            if(d!=null)
+            {
+                until=d.Start+(d.Settled?d.Dividend?86400:57600:District.Departure);
+                if(!d.Settled)
+                {
+                    if(d.Chapter+1<RouteStories.Scenes.Length) until=d.Start+RouteStories.Scenes[d.Chapter+1].Time;
+                    foreach(int at in new[]{3600,7900,12160}) if(d.Start+at>State.Tick && until>d.Start+at) until=d.Start+at;
+                    if(d.FireUntil>State.Tick && until>d.FireUntil) until=d.FireUntil;
+                }
+            }
             Timer.DebtReset();
         }
 
@@ -34,11 +47,14 @@ namespace Socium
             if(seconds<=0) return;
             for(int i=0;i<600;i++)
             {
+                var district=State.District;
+                long last=district?.LastChange??0;
                 Server.Step();
-                if(State.Roof.State==Reply.Open || State.Tick>=until)
+                if(district!=null && district.LastChange!=last || State.Roof.State==Reply.Open || State.Tick>=until)
                 {
                     bool invite=State.Roof.State==Reply.Open;
                     until=0;
+                    if(district!=null && !invite) return;
                     Tell(invite?"Михаил ждёт ответа.":"Сейчас "+Rules.Time(State.Tick)+". Жители продолжали заниматься своими делами.");
                     return;
                 }

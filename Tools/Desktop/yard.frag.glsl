@@ -10,6 +10,7 @@ const vec3 right=normalize(cross(vec3(0.,1.,0.),sun));
 const vec3 up=cross(sun,right);
 float shadow(vec3 delta, float incidence){
     vec2 uv=vec2(dot(delta,right),dot(delta,up))/34.+.5;
+    if(any(greaterThan(abs(uv-.5),vec2(.499)))) return 1.;
     float z=.5-dot(delta,sun)/40.-.00058-.00078*(1.-incidence);
     float lit=0.;
     for(int y=0;y<=1;y++) for(int x=0;x<=1;x++) {
@@ -52,10 +53,72 @@ vec3 evening(vec3 c,vec3 p,float day) {
     vec3 night=vec3(.29,.393,.585)+vec3(1.3,.81,.32)*lamp;
     return c*mix(night,vec3(1.),day);
 }
+uniform vec4 town; // district, evening rain, station lamp, stove
+uniform vec2 traffic; // bus, clock
+float pool(vec3 p,vec3 at,float radius) {
+    vec3 delta=(p-at)/radius;
+    return 1./(1.+dot(delta,delta));
+}
+vec3 blockPrint(vec3 base,vec3 p,vec3 n,float lit,float ndl,float shade) {
+    float wet=town.y;
+    float day=daylight;
+    float m=grain(p.xz*1.72)-.5;
+    float mottled=grain(p.xz*6.32)-.5;
+    bool outside=p.z<8. || p.z>12. || p.x<20. || p.x>26.;
+    if (p.y<.03 && p.y>0. && p.z<5.13) {
+        float ruts=.127*sin(p.z*4.932)+.064*sin(p.z*8.46);
+        float puddle=smoothstep(.16,.35,grain(p.xz*.82)-.5+m*.51+mottled*.26+ruts);
+        base=base*(1.-puddle*.27+grain(p.xz*58.)*.18+m*.23+mottled*.27)+vec3(.037,.067,.088)*puddle;
+        float ripples=grain(p.xz*vec2(9.,41.)+traffic.y*1.2);
+        base=mix(base,vec3(.48,.57,.62)+.137*ripples,.51*wet*puddle);
+    }
+    float band=mix(.53,.87,smoothstep(.19,.28,ndl+(.044*m)));
+    vec3 sunColor=vec3(1.,.823,.577);
+    vec3 ambient=mix(vec3(.29,.371,.48),vec3(.756,.807,.871),day);
+    vec3 key=sunColor*band*lit*smoothstep(.02,.17,ndl)*day*(.71-.48*wet);
+    vec3 light=ambient*mix(.64,1.,n.y*.5+.5)+key;
+    vec3 c=base*light*(.975+.08*m+.08*mottled)*shade;
+    if(p.y<.08 && outside && wet>.0) c*=vec3(.68,.77,.843);
+    c=mix(c,vec3(dot(c,vec3(.27,.57,.16))),.128+.056*wet);
+    c=vec3(.041,.054,.075)+max(vec3(0.),c-.087)*1.05;
+    c+=vec3(.044,.045,.045)*(1.-day)*smoothstep(.2,.8,p.y);
+    float glow=pool(p,vec3(10.,1.4,14.),2.1)*.84;
+    if(!outside && town.w>.0) {
+        float fire=pool(p,vec3(24.5,.84,11.02),1.96)*(1.12+.071*sin(traffic.y*9.));
+        glow+=fire;
+        if(p.y<1. && p.y>.2 && p.x>24.24 && p.x<24.76 && abs(p.z-11.05)<.05 && base.r>.73) c=vec3(1.,.75,.34);
+    }
+    if(town.z>.0) {
+        float lamp=pool(p,vec3(26.5,3.8,4.15),.62);
+        glow+=lamp*2.7;
+        vec2 delta=p.xz-vec2(26.5,4.15);
+        float cone=.1+max(0.,3.97-p.y)*.87;
+        glow+=smoothstep(.0,.73,1.-dot(delta,delta)/(cone*cone))*.844;
+        if(p.y<.062) glow+=wet*.73*exp(-abs(delta.x)*2.1-abs(delta.y)*.49)*grain(p.xz*vec2(4.,56.));
+        if(lamp>.92 && p.y<4.) c=vec3(1.,.94,.76);
+    }
+    if(traffic.x>-30.) {
+        vec3 delta=p-vec3(traffic.x+4.331,.933,3.551);
+        delta.z=abs(delta.z)-.88;
+        if(length(delta)<.25) c=vec3(1.,.92,.76);
+        if(delta.x>0. && delta.x<6.) {
+            float beam=1.-smoothstep(.4,.8+.21*delta.x,abs(delta.z));
+            glow+=max(0.,1.-delta.x/6.)*beam*max(0.,1.37-p.y);
+        }
+        if(p.y<.052) {
+            float reflect=exp(-abs(p.z-2.27)*1.61)*(1.-smoothstep(3.,4.46,abs(p.x-traffic.x)));
+            c+=reflect*wet*vec3(.28,.069,.009)*grain(p.xz*vec2(4.,53.));
+        }
+    }
+    c+=(vec3(.163,.088,.017)+base*vec3(.93,.571,.173))*glow*(1.-.6*day);
+    return c;
+}
+
+uniform vec3 shadowCenter;
 void main(){
     vec3 n=normalize(normal);
     float ndl=max(0.,dot(n,sun));
-    float l=shadow(worldPos-vec3(12.,0.,-12.),ndl);
+    float l=shadow(worldPos-shadowCenter,ndl);
     vec3 light=mix(vec3(.56,.47,.44),vec3(.80,.86,.92),n.y*.5+.5)+vec3(.35,.29,.19)*ndl*l;
     light+=vec3(.12,.085,.056)*max(dot(n,normalize(vec3(.6,.15,-.4))),0.);
     float shade=1.;
@@ -70,5 +133,6 @@ void main(){
     vec3 p=vec3(worldPos.xy,-worldPos.z);
     vec3 base=surface(color.rgb,p,n);
     vec3 srgb=clamp(evening(base*light*shade,p,daylight),0.,1.);
-    outputColor=vec4(srgb,1.);
+    if(town.x>0.) outputColor=vec4(blockPrint(base,p,n,l,ndl,shade),clamp(.02+p.y*.15,.0,1.));
+    else outputColor=vec4(srgb,1.);
 }

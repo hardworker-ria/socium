@@ -20,7 +20,9 @@ internal static unsafe partial class Program
     static bool economy;
     static int shadowSize;
     static bool sheet;
-    static RenderTexture2D depth;
+    static RenderTexture2D depth, colorPass;
+    static Shader ink;
+    static int townData, traffic, paper, sunFocus, shadowFocus;
     static Material lit,shadow;
     static int contact, daylight;
     static string FileAt(string file) => Path.Combine(AppContext.BaseDirectory,file);
@@ -59,7 +61,7 @@ internal static unsafe partial class Program
     static Font OpenFont(string style)
     {
         var runes=Enumerable.Range(32,95).Concat(Enumerable.Range(1024,128))
-            .Concat("₽°·×−…→–—".Select(c=>(int)c)).ToArray();
+            .Concat("₽°·×−…→–—№".Select(c=>(int)c)).ToArray();
         Font f=LoadFontEx(FileAt("Data/OpenSans-"+style+".ttf"),48,runes,runes.Length);
         SetTextureFilter(f.Texture,TextureFilter.Bilinear);
         return f;
@@ -86,6 +88,13 @@ internal static unsafe partial class Program
         SetTextureWrap(noise,TextureWrap.Repeat);
         lit=Make("yard");
         shadow=Make("shadow");
+        ink=LoadShader(null,FileAt("ink.frag.glsl"));
+        paper=GetShaderLocation(ink,"paper");
+        if(paper<0) throw new Exception("Ошибка графического фильтра");
+        townData=GetShaderLocation(lit.Shader,"town");
+        traffic=GetShaderLocation(lit.Shader,"traffic");
+        sunFocus=GetShaderLocation(lit.Shader,"shadowCenter");
+        shadowFocus=GetShaderLocation(shadow.Shader,"shadowCenter");
         lit.Maps[0].Texture=depth.Texture;
         lit.Maps[1].Texture=noise;
         contact=GetShaderLocation(lit.Shader,"contact[0]");
@@ -150,11 +159,11 @@ internal static unsafe partial class Program
                 else BeginScissorMode(0,0,shadowSize,shadowSize);
             }
             var model=models[p.Name];
-            if(!depthOnly)
+            if(!depthOnly || stage.Parts.Count>650)
             {
                 V relative=Mirror(V.Transform(model.Center,p.Matrix))-camera.Target;
                 float r=model.Radius*1.4f;
-                if(MathF.Abs(V.Dot(relative,right))>extentX+r || MathF.Abs(V.Dot(relative,up))>extentY+r) continue;
+                if(MathF.Abs(V.Dot(relative,right))>(depthOnly?extentY:extentX)+r || MathF.Abs(V.Dot(relative,up))>extentY+r) continue;
             }
             DrawMesh(model.Mesh,mat,M.Transpose(flip*p.Matrix*flip));
         }
@@ -164,8 +173,15 @@ internal static unsafe partial class Program
     static void Render(Game game,Canvas ui)
     {
         var yard=game.Stage;
-        SetShaderValue(lit.Shader,daylight,Rules.Daylight(game.State.Tick),ShaderUniformDataType.Float);
-        var center=new V(12,0,-12);
+        var district=game.State.District;
+        bool town=district!=null;
+        float rain=town && district.Rain(game.State.Tick)?1:0;
+        var center=town?new V(MathF.Round(game.Camera.Center.X),0,-MathF.Round(game.Camera.Center.Z)):new V(12,0,-12);
+        SetShaderValue(lit.Shader,daylight,game.Sun,ShaderUniformDataType.Float);
+        SetShaderValue(lit.Shader,townData,game.Weather,ShaderUniformDataType.Vec4);
+        SetShaderValue(lit.Shader,traffic,new Vector2(town?Stage.BusPosition(game.State):-50,game.AnimationTime),ShaderUniformDataType.Vec2);
+        SetShaderValue(lit.Shader,sunFocus,center,ShaderUniformDataType.Vec3);
+        SetShaderValue(shadow.Shader,shadowFocus,center,ShaderUniformDataType.Vec3);
         var sun=new Camera3D(center+V.Normalize(new V(-.57f,1,.52f))*40,center,V.UnitY,34,CameraProjection.Orthographic);
         var camera=game.Camera;
         var view=new Camera3D(Mirror(camera.Eye),Mirror(camera.Center),V.UnitY,camera.Height,CameraProjection.Orthographic);
@@ -184,9 +200,31 @@ internal static unsafe partial class Program
         }
         Array.Clear(ao,i,ao.Length-i);
         SetShaderValueV(lit.Shader,contact,ao,ShaderUniformDataType.Vec4,ao.Length);
+        int width=GetScreenWidth(),height=GetScreenHeight();
+        if(town)
+        {
+            if(colorPass.Texture.Width!=width || colorPass.Texture.Height!=height)
+            {
+                if(colorPass.Id!=0) UnloadRenderTexture(colorPass);
+                colorPass=LoadRenderTexture(width,height);
+            }
+            BeginTextureMode(colorPass);
+            ClearBackground(GetColor(0x45473c00));
+            Rlgl.DisableColorBlend();
+            Pass(view,yard,lit);
+            Rlgl.EnableColorBlend();
+            EndTextureMode();
+        }
         BeginDrawing();
         ClearBackground(GetColor(sheet?0x475152ffu:0x606a61ffu));
-        Pass(view,yard,lit);
+        if(town)
+        {
+            SetShaderValue(ink,paper,new Vector4(rain,game.AnimationTime,camera.Height,economy?1:0),ShaderUniformDataType.Vec4);
+            BeginShaderMode(ink);
+            DrawTextureRec(colorPass.Texture,new Rectangle(0,0,width,-height),Vector2.Zero,Color.White);
+            EndShaderMode();
+        }
+        else Pass(view,yard,lit);
         DrawUi(ui);
         EndDrawing();
     }
@@ -217,7 +255,7 @@ internal static unsafe partial class Program
         if(sheet) { w=1024; h=768; }
         SetConfigFlags(ConfigFlags.ResizableWindow|(economy?0:ConfigFlags.Msaa4xHint)|ConfigFlags.AlwaysRunWindow|
                        (capture?ConfigFlags.HiddenWindow:0));
-        InitWindow(w,h,"SOCIUM  /  Мастерская");
+        InitWindow(w,h,"SOCIUM  /  Последний рейс");
         SetExitKey(K.Null);
         SetWindowMinSize(960,540);
         if(!capture && idx<0)
@@ -234,8 +272,10 @@ internal static unsafe partial class Program
         }
         SetTargetFPS(60);
         string dir=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Socium","Yard");
-        bool shift=args.Contains("--shift") || !capture && !args.Contains("--yard");
-        using var game=new Game(dir,shift?Yard.Shift():Yard.Create());
+        if(capture) dir=Path.Combine(Directory.GetCurrentDirectory(),"CheckSaves");
+        bool shift=args.Contains("--shift");
+        bool route=args.Contains("--route") || !capture && !shift && !args.Contains("--yard");
+        using var game=new Game(dir,route?Terminus.Create():shift?Yard.Shift():Yard.Create());
         var ui=new Canvas { Measure=Measure };
         Setup();
         var effects=new Dictionary<string,Sound>();
@@ -270,7 +310,8 @@ internal static unsafe partial class Program
                 TakeScreenshot(name+".png");
             }
             Capture("yard");
-            if(shift)
+            if(route) Evening(game,ui,Capture);
+            else if(shift)
             {
                 game.Send(Order.Contract);
                 for(int i=1;i<=835;i++)
@@ -346,6 +387,8 @@ internal static unsafe partial class Program
         UnloadFont(bold);
         UnloadTexture(noise);
         UnloadRenderTexture(depth);
+        if(colorPass.Id!=0) UnloadRenderTexture(colorPass);
+        UnloadShader(ink);
         UnloadShader(lit.Shader);
         UnloadShader(shadow.Shader);
         foreach(var fx in effects.Values) UnloadSound(fx);

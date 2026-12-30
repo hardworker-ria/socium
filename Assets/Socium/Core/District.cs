@@ -37,6 +37,23 @@ namespace Socium
             new Cell(85,31),new Cell(81,50),new Cell(29,59),new Cell(40,69),new Cell(48,85),new Cell(69,91),
             new Cell(93,92),new Cell(112,82),new Cell(108,20),new Cell(17,89),new Cell(15,107),new Cell(75,117)
         };
+        public static readonly Cell[] Trees=Plant();
+        static Cell[] Plant()
+        {
+            var list=new List<Cell>();
+            foreach(var c in new[]{new Cell(13,17),new Cell(16,18),new Cell(20,15),new Cell(23,15),new Cell(26,14),
+                new Cell(28,16),new Cell(27,11),new Cell(18,13),new Cell(7,10),new Cell(8,6),new Cell(28,7),new Cell(33,6)})
+                list.Add(c);
+            uint rng=731;
+            int Draw(int max) { rng=unchecked(rng*1664525u+1013904223u); return (int)((rng>>8)%(uint)max); }
+            for(int z=10;z<126;z+=4) for(int x=2;x<126;x+=4)
+            {
+                if(x<55 && z<37 || Draw(8)<3) continue;
+                Cell at=new Cell(x+Draw(3),z+Draw(3));
+                if(!Solid(at)) list.Add(at);
+            }
+            return list.ToArray();
+        }
         public static bool Solid(Cell c)
         {
             if(c==Stove || c==new Cell(26,5) || c==new Cell(20,11)) return true;

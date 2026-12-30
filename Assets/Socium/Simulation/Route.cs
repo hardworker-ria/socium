@@ -167,10 +167,10 @@ namespace Socium
                     Record(null,"Разговор пропущен. "+RouteStories.Scenes[d.Chapter].Title+".");
                 }
                 d.Chapter++;
-                d.Answer=-1;
+                d.Answer=d.Chapter==7 && d.Escorted?1:-1;
                 d.Revision++;
                 var incoming=RouteStories.Scenes[d.Chapter];
-                Bulletin(incoming.Speech,State.Find(incoming.Speaker));
+                Bulletin(d.Answer==1?"Галина в безопасности. Соседи хотят поехать вместе.":incoming.Speech,State.Find(incoming.Speaker));
             }
             if(t==3600) Bulletin("Пошёл дождь. На улице +3 °C. Без печи зал быстро остынет.");
             if(t==7900)

@@ -22,3 +22,4 @@ grep -q 'COOP .*OK client' client.log
 }
 run_pair
 run_pair --shift
+run_pair --route

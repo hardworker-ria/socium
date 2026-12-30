@@ -39,7 +39,13 @@ Shader "Socium/YardLit"
                 o.albedo = v.color.rgb;
                 return o;
             }
-            float _Daylight;
+            float _Daylight, _Wind;
+            float4 _Town;
+            float warmth(float3 pos,float3 centre,float radius)
+            {
+                float3 d=(pos-centre)/radius;
+                return 1./(1.+dot(d,d));
+            }
             float hash(float2 p) {
                 float3 u=frac(float3(p.xyx)*float3(.1031,.1030,.0973));
                 u+=dot(u,u.yzx+33.33);
@@ -88,6 +94,23 @@ Shader "Socium/YardLit"
                 half3 light = fill + half3(.35,.29,.19)*saturate(dot(n,sun.direction))*sun.shadowAttenuation;
                 light += half3(.12,.085,.056)*saturate(dot(n,normalize(half3(.6,.15,.4))));
                 half3 col=saturate(evening(surface(i.albedo,i.world,n)*light,i.world,_Daylight));
+                if(_Town.x>.5)
+                {
+                    float3 p=i.world;
+                    float station=_Town.w*warmth(p,float3(24.5,.84,11.02),1.96)*(1.12+.071*sin(_Wind*9.));
+                    float lamp=_Town.z*warmth(p,float3(26.5,3.8,4.15),1.3);
+                    float cone=0.1+max(0.,3.97-p.y)*.87;
+                    lamp+=_Town.z*.83*(1.-smoothstep(.2*cone,cone,distance(p.xz,float2(26.5,4.15))));
+                    if(p.y<.08 && p.z<8.) col*=lerp(float3(1.,1.,1.),float3(.63,.77,.9),_Town.y);
+                    col=floor(saturate(col)*26.+.5)/26.;
+                    col+=half3(.94,.52,.13)*(.146+i.albedo)*(.95-.62*_Daylight)*(station+lamp);
+                    float2 screen=i.pos.xy;
+                    screen.x-=screen.y*.24;
+                    float2 drops=screen/float2(12.,32.)+float2(0.,_Wind*22.);
+                    float rain=frac(sin(dot(floor(drops),float2(78.23,187.31)))*41391.);
+                    col+=_Town.y*.11*step(.67,rain)*(1.-smoothstep(.0,.11,abs(frac(drops.x)-rain*.83)));
+                    col=saturate(col);
+                }
                 #ifndef UNITY_COLORSPACE_GAMMA
                     col=SRGBToLinear(col);
                 #endif

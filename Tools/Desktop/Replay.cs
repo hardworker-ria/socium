@@ -16,7 +16,8 @@ internal static unsafe partial class Program
         var ffmpeg=new ProcessStartInfo("ffmpeg",
             $"-v error -y -f rawvideo -pixel_format rgba -video_size {width}x{height} -framerate 20 -i pipe:0 -an -c:v libx264 -threads 2 -preset veryfast -crf 17 -pix_fmt yuv420p capture.mp4")
             { UseShellExecute=false,RedirectStandardInput=true };
-        bool shift=game.State.Shop!=null;
+        bool route=game.State.District!=null;
+        bool shift=!route && game.State.Shop!=null;
         using var encoder=dry?null:Process.Start(ffmpeg) ?? throw new Exception("FFmpeg");
         using var cues=new StreamWriter("events.tsv");
         int frame=0;
@@ -40,7 +41,16 @@ internal static unsafe partial class Program
             game.Camera.Angle=start.Angle+(angle-start.Angle)*t;
             game.Camera.Tilt=start.Tilt+(tilt-start.Tilt)*t;
         }
-        for(;frame<(shift?700:440);frame++)
+        void Output()
+        {
+            if(dry) return;
+            Render(game,ui);
+            var shot=LoadImageFromScreen();
+            try { encoder.StandardInput.BaseStream.Write(new ReadOnlySpan<byte>(shot.Data,width*height*4)); }
+            finally { UnloadImage(shot); }
+        }
+        if(route) Evening(game,ui,null,()=>{ Output(); frame++; });
+        else for(;frame<(shift?700:440);frame++)
         {
             if(shift) ShiftInput(frame,game,ui,input);
             else
@@ -65,11 +75,7 @@ internal static unsafe partial class Program
                 if(frame==361) input.Speed=1;
             }
             game.Frame(input,ui,.05f);
-            if(dry) continue;
-            Render(game,ui);
-            var shot=LoadImageFromScreen();
-            try { encoder.StandardInput.BaseStream.Write(new ReadOnlySpan<byte>(shot.Data,width*height*4)); }
-            finally { UnloadImage(shot); }
+            Output();
         }
         if(!dry)
         {
@@ -77,7 +83,8 @@ internal static unsafe partial class Program
             encoder.WaitForExit();
             if(encoder.ExitCode!=0) throw new IOException("FFmpeg");
         }
-        if(shift)
+        if(route) Console.WriteLine("ROUTE FRAMES "+frame);
+        else if(shift)
         {
             var s=game.State;
             if(s.Shop.Sold!=1 || !s.Shop.Quiet || s.Find(2).Upset(1,s.Tick) ||

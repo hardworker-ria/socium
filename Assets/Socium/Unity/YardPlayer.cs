@@ -31,7 +31,7 @@ namespace Socium
         void Awake()
         {
             Application.runInBackground=true;
-            Session=new Game(Path.Combine(Application.persistentDataPath,"Saves"),Yard.Shift());
+            Session=new Game(Path.Combine(Application.persistentDataPath,"Saves"),Terminus.Create());
             meshes=MeshLibrary.Create();
             material=new Material(Resources.Load<Shader>("YardLit")) { enableInstancing=true };
             foreach(string k in meshes.Keys) batches.Add(k,new List<Matrix4x4>());
@@ -95,7 +95,10 @@ namespace Socium
         {
             if(Screen.height<1 || Screen.width<1) return;
             Session.Frame(Read(),hud,Time.unscaledDeltaTime);
-            material.SetFloat("_Daylight",Rules.Daylight(Session.State.Tick));
+            material.SetFloat("_Daylight",Session.Sun);
+            var effects=Session.Weather;
+            material.SetVector("_Town",new Vector4(effects.X,effects.Y,effects.Z,effects.W));
+            material.SetFloat("_Wind",Session.AnimationTime);
             var view=Session.Camera;
             eye.transform.position=Convert(view.Eye);
             eye.transform.LookAt(Convert(view.Center));

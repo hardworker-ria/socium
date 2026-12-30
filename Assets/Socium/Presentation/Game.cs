@@ -32,6 +32,20 @@ namespace Socium
         public Edge HoverEdge;
         public string PreviewError;
         public float AnimationTime;
+        public float Sun
+        {
+            get
+            {
+                float v=Rules.Daylight(State.Tick);
+                var d=State.District;
+                if(d==null) return v;
+                long t=d.Elapsed(State.Tick);
+                if(t<16000) return v*(1-.59f*Math.Clamp((t-2500)/9100f,0,1));
+                return v;
+            }
+        }
+        public Vector4 Weather => State.District==null?Vector4.Zero:new Vector4(1,State.District.Rain(State.Tick)?1:0,
+            State.District.Lit?1:0,State.District.Fire(State.Tick)?1:0);
         public string Message = "";
         public Order Menu { get; private set; }
         public bool Connected => client?.Ready == true;
@@ -48,6 +62,7 @@ namespace Socium
         int history;
         Cell menuCell;
         int menuVersion, partner;
+        Repair pickedRepair;
         Edge? anchor;
         bool acoustics;
         public readonly List<Cell> RoofPreview=new List<Cell>();
@@ -99,6 +114,9 @@ namespace Socium
         void Local(WorldState initial)
         {
             Server = new World(initial);
+            profile=false;
+            townTab=0;
+            Camera=initial.District==null?new Orbit():Street();
             instant=initial.Training;
             Server.Replied += OnResult;
             savedAt = initial.Tick;
@@ -139,6 +157,7 @@ namespace Socium
                     kind == Order.Sleep || kind == Order.MoveBed ? State.BedVersion : State.AppleVersion };
             if(kind==Order.Assign || kind==Order.Contract)
                 c.Version=Menu==kind?menuVersion:State.Shop.Revision;
+            if(kind==Order.Answer && State.District!=null) c.Version=(int)State.District.Revision;
             if(kind==Order.MoveBed) c.Index=BedRotation;
             if(kind==Order.Contribute) c.Version=(int)Selected.Wallet;
             if(kind==Order.Talk || kind==Order.Apologize) c.Index=partner;
@@ -243,7 +262,7 @@ namespace Socium
             float dt = Math.Min(.15f,seconds);
             AnimationTime += dt * Math.Min(2,Speed);
             viewport = input.Size;
-            if (Selected!=null) PersonId=Selected.Id;
+            if (Selected!=null) PersonId=Selected.Owner==1?Selected.Id:State.People[0].Id;
             if (!State.Training) instant=false;
             if (picking)
             {
@@ -267,6 +286,7 @@ namespace Socium
                 else if (Menu != Order.None) Menu=Order.None;
                 else if (network || files || journal || wardrobe) network = files = journal = wardrobe = false;
                 else if (Tool != Order.None) SetTool(Order.None);
+                else if (profile) profile=false;
                 else if (Follow) Track();
                 else people = !people;
             }
@@ -319,7 +339,7 @@ namespace Socium
                 if (p.Doing?.Kind==Order.Sleep && p.Doing.Phase==Phase.Using) continue;
                 if (Hit(p.X,1.31f,p.Z,.464f) || Hit(p.X,.668f,p.Z,.48f))
                 {
-                    if(input.Right && p.Id!=PersonId)
+                    if((input.Right || p.Owner!=1) && p.Id!=PersonId)
                     {
                         partner=p.Id;
                         menuAt=input.Mouse;
@@ -333,6 +353,25 @@ namespace Socium
             menuCell=Hover;
             var b=State.Bed;
             bool house=Hover.X>=8 && Hover.X<15 && Hover.Z>=11 && Hover.Z<16;
+            if(State.District!=null && input.Right)
+            {
+                pickedRepair=Hover==new Cell(26,5) || Hit(26.5f,2.1f,5.5f,.66f)?Repair.Light:
+                    Hover==District.Stop || Hit(22.5f,1.35f,5.5f,.58f)?Repair.Sign:
+                    Hit(24.5f,.74f,11.5f,.73f)?State.District.Heater?Repair.Fuel:Repair.Stove:
+                    District.InHall(Hover)?State.District.Sealed?Repair.Tea:Repair.Glazing:Repair.None;
+                if(pickedRepair!=Repair.None)
+                {
+                    Menu=Order.TownWork;
+                    return;
+                }
+            }
+            if(State.District!=null && !input.Right && (District.InHall(Hover) || Hover==District.Stop || Hover==District.Lamp))
+            {
+                Roof=false;
+                townTab=0;
+                Tell("Выберите человека справа, затем работу в разделе «Зал».");
+                return;
+            }
             if (Roof && house) { Roof=false; return; }
             if(wantsBench() && !Roof)
             {

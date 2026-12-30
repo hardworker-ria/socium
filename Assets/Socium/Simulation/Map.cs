@@ -23,6 +23,7 @@ namespace Socium
             fixedCells=new bool[cells];
             if(w.District!=null)
             {
+                foreach(var at in District.Trees) fixedCells[Index(at)]=true;
                 foreach(var b in District.Blocks)
                     for(int i=-2;i<=2;++i) for(int j=0;j<4;++j) fixedCells[Index(b.Offset(i,j))]=true;
                 foreach(var c in new[]{District.Stove,new Cell(26,5),new Cell(20,11)}) fixedCells[Index(c)]=true;

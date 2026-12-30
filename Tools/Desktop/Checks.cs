@@ -40,6 +40,39 @@ internal static partial class Program
             input.Left=false;
             game.Frame(input,ui,0);
         }
+        if(game.State.District!=null)
+        {
+            void Push(string label)
+            {
+                var button=ui.Items.Last(x=>x.Text==label);
+                Click(new Vector2(button.X+2,button.Y+5)*ui.Scale);
+            }
+            Push(host?RouteStories.Scenes[0].Left:RouteStories.Scenes[0].Right);
+            Push(host?"Вернуть табличку":"Заделать щели");
+            if(host)
+            {
+                Wait(()=>game.Server.Pending==4,0);
+                game.SpeedTo(4);
+            }
+            Wait(()=>game.State.District.Board && game.State.District.Sealed,.15f);
+            var shared=game.State;
+            if(shared.District.Answer!=0 || shared.Balance!=24000 || shared.Planks!=3 || shared.Air.Count<2)
+                throw new Exception("Состояние зала расходится");
+            Push("Строить");
+            Click(game.Project(host?17.5f:18.5f,0,10));
+            Wait(()=>shared.MapVersion>=2 && shared.Projects==0,.15f);
+            if(shared.Planks!=1 || shared.Balance!=21000 || shared.District.Answer!=0 && shared.District.Chapter==0)
+                throw new Exception("Расходы на общую стройку расходятся");
+            if(host)
+            {
+                if(shared.Processed.Count!=6 || shared.Processed.Count(r=>r.Accepted)!=5) throw new Exception("Конфликт не разрешён");
+                for(int i=0;i<8;i++) { game.Frame(input,ui,.1f); Thread.Sleep(20); }
+            }
+            Render(game,ui);
+            TakeScreenshot(host?"route-host.png":"route-guest.png");
+            Console.WriteLine("COOP ROUTE OK "+(host?"host":"client")+" tick "+shared.Tick);
+            return;
+        }
         if(game.State.Shop!=null)
         {
             void Press(string title)

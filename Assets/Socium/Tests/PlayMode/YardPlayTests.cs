@@ -17,7 +17,8 @@ namespace Socium.Tests
                 yield return null;
                 yield return null;
                 Assert.Greater(player.Session.Stage.Parts.Count,60);
-                for(int i=0;i<160;i++) player.Session.Server.Step();
+                Assert.AreEqual(10,player.Session.State.People.Count);
+                for(int i=0;i<420;i++) player.Session.Server.Step();
                 Assert.AreEqual(0,player.Session.State.Stock);
                 Assert.IsTrue(root.GetComponentInChildren<Camera>().orthographic);
             }

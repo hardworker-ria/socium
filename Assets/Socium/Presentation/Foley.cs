@@ -40,7 +40,8 @@ namespace Socium
             lastCut=cut;
             foreach(var p in w.People)
             {
-                if(!silence && positions.TryGetValue(p.Id,out var old))
+                var distance=Math.Abs(Camera.Center.X-p.X)+Math.Abs(Camera.Center.Z-p.Z);
+                if(!silence && (w.District==null || distance<14) && positions.TryGetValue(p.Id,out var old))
                 {
                     if(old!=p.At)
                     {
@@ -48,7 +49,7 @@ namespace Socium
                         else Sound?.Invoke(p.At.X>=8 && p.At.X<15 && p.At.Z>=11 && p.At.Z<16 ? "FloorStep" : "PathStep",WorldVolume*.53f);
                     }
                     var a=p.Doing;
-                    if(a?.Kind==Order.Work && a.Phase==Phase.Using &&
+                    if((a?.Kind==Order.Work || a?.Kind==Order.TownWork && a.Stage==1 && a.Repair!=Repair.Tea && a.Repair!=Repair.Kitchen) && a.Phase==Phase.Using &&
                         (!nextHammer.TryGetValue(p.Id,out var next) || w.Tick>=next))
                     {
                         Sound?.Invoke("Hammer",WorldVolume*.54f);

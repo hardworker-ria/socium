@@ -70,12 +70,14 @@ namespace Socium
             ui.Label("В группе  "+picked.Count+" / 3",x+27,y+532,18,Ink,true);
             ui.Label("Новая игра заменит текущий двор в памяти.",x+27,y+571,14,Muted);
             ui.Label("Код меняется цифрами и клавишей Backspace.",x+27,y+594,13,Muted);
+            if(Button("Рейс № 27",x+347,y+529,155,43))
+            { picking=false; Local(Terminus.Create()); Roof=false; }
             if(Button("Назад",x+519,y+529,145,43) || keys.Escape)
             { picking=false; Timer.Speed=previousSpeed; }
             if(Button("Двор · двое",x+675,y+529,149,43))
             { picking=false; Local(Yard.Create()); Camera=new Orbit(); Roof=false; }
             if(Button("Начать втроём",x+835,y+529,187,43,picked.Count==3) && picked.Count==3)
-            { picking=false; Local(Roster.Create(draftSeed,picked)); Camera=new Orbit(); Roof=false; }
+            { picking=false; Local(State.District==null?Roster.Create(draftSeed,picked):Terminus.Create(draftSeed,picked)); Roof=false; }
         }
     }
 }
