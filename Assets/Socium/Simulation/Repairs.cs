@@ -46,7 +46,7 @@ namespace Socium
                     if(w.Tick-d.Start<7600) return "Галина на работе до 18:06";
                     break;
                 case Repair.Posters: if(d.Printed>=2) return "Все доски объявлений заняты"; break;
-                case Repair.Kitchen: if(w.Pies>7) return "Кладовая заполнена"; break;
+                case Repair.Kitchen: if(w.Pies>Pantry.Capacity-5) return "Кладовая заполнена"; break;
             }
             if(task.Parts>w.Spares) return "Нужна деталь с грузового двора или со склада";
             if(task.Fee>w.Funds) return "Недостаточно денег в кассе";
