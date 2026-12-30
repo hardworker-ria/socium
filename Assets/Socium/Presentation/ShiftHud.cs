@@ -1,0 +1,167 @@
+using System;
+
+namespace Socium
+{
+    public sealed partial class Game
+    {
+        void Nameplates()
+        {
+            if(Camera.Height<5 || Camera.Height>18 || Tool!=Order.None) return;
+            foreach(var who in State.People)
+            {
+                bool asleep=who.Doing?.Kind==Order.Sleep && who.Doing.Phase==Phase.Using;
+                var point=(asleep?Project(State.Bed.X+.5f,.5f,State.Bed.Z+.1f):Project(who.X,.02f,who.Z))/ui.Scale;
+                float y=point.Y+9;
+                if(point.X<300 || point.X>width-320 || y<54 || y>height-112) continue;
+                float span=ui.Measure(who.FirstName,12,true)+21;
+                ui.Rect(point.X-span*.5f,y,span,23,0x15191cdf,2);
+                ui.Label(who.FirstName,point.X,y+3,12,who==Selected?Gold:Ink,true,true);
+                var a=who.Doing;
+                if(a?.Phase==Phase.Using) ui.Rect(point.X-span*.5f,y+22,span*a.Elapsed/a.Duration,3,Gold);
+            }
+        }
+
+        float ShopPanel(float y)
+        {
+            var w=State;
+            var shop=w.Shop;
+            var worker=w.Find(shop.Worker);
+            bool late=shop.Active && w.Tick>shop.Due;
+            Panel(13,y,253,237);
+            ui.Label("СТОЛ  /  ЗАКАЗ "+(shop.Sold+1),26,y+12,13,Gold,true);
+            ui.Label((shop.Active?shop.Revenue(w.Tick):shop.Price)/100+" руб.",184,y+10,15,Ink,true);
+            if(!shop.Active)
+            {
+                ui.Label("3 доски   ·   20 мин 50 сек",26,y+40,14,Ink);
+                ui.Wrap(shop.Sold==0?"Сборка 60 руб., доставка 30. Просрочка снизит цену на 40%.":$"Продано столов — {shop.Sold}. В кассу с прошлого +{shop.LastNet/100} руб.",26,y+65,222,13,Muted,3);
+            }
+            else
+            {
+                ui.Label("Срок сдачи",26,y+39,14,Ink,true);
+                ui.Label(Rules.Time(shop.Due),196,y+39,14,late?Orange:Muted,true);
+                ui.Label(worker==null?"Нужен свободный работник":worker.FirstName+"   /   "+Task(worker),26,y+66,13,Muted);
+                for(int i=1;i<=5;i++)
+                {
+                    float x=26+(i-1)*46;
+                    ui.Rect(x,y+94,42,5,i<(int)shop.Step?Gold:Mint);
+                    if(i==(int)shop.Step) ui.Rect(x,y+94,42*(.12f+.88f*(worker?.Doing!=null?(float)worker.Doing.Elapsed/worker.Doing.Duration:0)),5,Gold);
+                }
+                ui.Label(late?"Срок истёк. Цена снижена.":"Осталось "+((shop.Due-w.Tick)/60)+" мин.    /    "+w.Find(shop.Lead).FirstName+" ведёт",26,y+104,12,late?Orange:Muted);
+            }
+            if(Button(shop.Active?"Назначить на этап":"Взять заказ",23,y+128,232,34,true))
+                Send(shop.Active?Order.Assign:Order.Contract);
+            if(Button(shop.Quiet?"Беречь сон   /   да":"Беречь сон   /   нет",23,y+167,232,29,shop.Quiet,13))
+                Send(Order.Quiet,index:shop.Quiet?0:1);
+            if(Button("Купить 6 досок   /   96 руб.",23,y+201,232,28,false,13)) Send(Order.Timber);
+            return y+247;
+        }
+
+        void PersonPanel(Person p)
+        {
+            var w=State;
+            float x=width-286;
+            bool shift=w.Shop!=null;
+            float end=shift?533:432;
+            Panel(x,64,273,end-64);
+            Portrait(p,x+35,101,1.05f);
+            ui.Label(p.Name,x+72,78,17,Ink,true);
+            ui.Label(p.Job+"  /  "+p.Age,x+72,103,14,Muted);
+            ui.Rect(x+14,137,245,1,0x495053ff);
+            ui.Label(Task(p),x+14,146,15,Gold,true);
+            ui.Wrap(p.Thought,x+14,170,245,13,Ink,3);
+            var active=p.Doing;
+            if(active!=null && active.Phase==Phase.Using)
+                ui.Rect(x+14,225,245f*active.Elapsed/active.Duration,3,Gold);
+            void Stat(string label,int value,int index)
+            {
+                float y=238+index*24;
+                ui.Label(label,x+14,y,13,Muted);
+                ui.Rect(x+105,y+6,113,6,0x101619ff);
+                ui.Rect(x+105,y+6,1.13f*value,6,value<31?Orange:0x90adacff);
+                ui.Label(value.ToString(),x+229,y-1,14,value<31?Rust:Ink,true);
+            }
+            Stat("Сытость",p.Satiety,0);
+            Stat("Силы",p.Energy,1);
+            Stat("Комфорт",p.Comfort,2);
+            Stat("Общение",p.Social,3);
+            float buttons=341;
+            if(shift)
+            {
+                ui.Label($"Темп {p.WorkRate(w.Tick)}%     /     Личные {p.Wallet/100} руб.",x+14,buttons,13,Ink,true);
+                if(Button("Работа   /   "+new[]{"выкл","обычно","в первую очередь"}[p.Priority],x+12,buttons+26,249,30,p.Priority==2,13))
+                    Send(Order.Priority,index:(p.Priority+1)%3);
+                if(Button(w.Stock==0?"Купить еду":"Поесть",x+12,buttons+62,121,31)) Send(w.Stock==0?Order.Buy:Order.Eat);
+                if(Button("Лечь спать",x+139,buttons+62,122,31)) Send(Order.Sleep);
+                buttons+=100;
+            }
+            if(Button(p.Autonomous?"Прервать":"Автономия",x+12,buttons,121,34,!p.Autonomous)) Send(p.Autonomous?Order.Stop:Order.Resume);
+            if(Button(Follow?"Вернуться":"Следовать",x+139,buttons,122,34,Follow)) Track();
+            if(Button("Одежда",x+12,buttons+40,121,35,wardrobe)) wardrobe=!wardrobe;
+            if(Button("История",x+139,buttons+40,122,35,journal)) { journal=!journal; history=0; }
+
+            float y=end+10;
+            if(wardrobe)
+            {
+                Panel(x,y,273,98);
+                ui.Label(p.Outfit==0?"Рабочая куртка":"Тёплый свитер",x+15,y+13,16,Ink,true);
+                if(Button("Сменить комплект",x+12,y+49,249,36,true)) Send(Order.Outfit);
+            }
+            else if(p.Queue.Count>0)
+            {
+                Panel(x,y,273,88);
+                ui.Label("Затем · "+Rules.Label(p.Queue[0].Kind),x+15,y+12,14,Ink,true);
+                if(Button("Убрать",x+12,y+41,86,33)) Send(Order.Drop);
+                if(p.Queue.Count>1 && Button("Последнее вперёд",x+104,y+41,157,33)) Send(Order.Promote,index:p.Queue.Count-1);
+            }
+            else if(shift)
+            {
+                var map=ViewMap;
+                bool exposed=map.SameRoom(w.Bed,Workshop.Bench) || map.OpenPortal(w.Bed,Workshop.Bench);
+                Panel(x,y,273,138);
+                ui.Label("СПАЛЬНЯ    /    "+map.RoomArea(w.Bed)+" кв. м",x+14,y+11,13,Muted,true);
+                bool cutting=w.Shop.Step==JobStep.Saw && w.Find(w.Shop.Worker)?.Doing?.Phase==Phase.Using &&
+                    !(w.Shop.Quiet && w.People.Exists(q=>q.Doing?.Kind==Order.Sleep));
+                string sound=!map.Sheltered(w.Bed)?"Сквозняк":!exposed?"За стеной тихо":cutting?"Слышно пилу":"Нет защиты от шума";
+                ui.Label(sound,x+14,y+34,15,exposed?Orange:Ink,true);
+                var sleeper=w.People.Find(a=>a.Doing?.Kind==Order.Sleep);
+                var last=w.People.Find(a=>a.LastGain>0);
+                if(p.LastGain>0) last=p;
+                string result=sleeper!=null?sleeper.FirstName+"   /   Под шумом "+sleeper.Doing.Noise+" сек.":
+                    last!=null?last.FirstName+"   +"+last.LastGain+" сил"+(last.LastLoss>0?"   Пила "+Rules.Time(last.LastNoise)+"  −"+last.LastLoss:""):"Изолируйте кровать от верстака";
+                ui.Label(result,x+14,y+61,13,Muted);
+                if(Button(w.Doors.Contains(new Edge(new Cell(12,12),true))?"Показать зоны шума":"Перегородка   /   5 досок",x+12,y+93,249,33,Tool==Order.Partition,13))
+                {
+                    if(w.Doors.Contains(new Edge(new Cell(12,12),true))) { acoustics=!acoustics; Roof=false; }
+                    else { SetTool(Order.Partition); Roof=false; }
+                }
+            }
+        }
+
+        void ConstructionPanel(float x,float y)
+        {
+            Panel(x,y-110,774,102);
+            void Tab(string title,Order kind,float left,float span)
+            {
+                if(Button(title,x+left,y-100,span,32,Tool==kind,13)) SetTool(kind);
+            }
+            Tab("Стена · 1 м",Order.Build,9,101);
+            Tab("Линия",Order.Line,115,78);
+            Tab("Комната",Order.Room,198,98);
+            Tab("Дверь",Order.Portal,301,79);
+            Tab("Демонтаж",Order.Remove,385,106);
+            Tab("Перенос кровати",Order.MoveBed,496,150);
+            if(State.Training)
+            {
+                if(Button(instant?"Мгновенно":"С работой",x+651,y-100,113,32,instant,13)) instant=!instant;
+            }
+            else Tab("Спальня",Order.Partition,651,113);
+            int units=Math.Max(1,Preview.Count);
+            bool first=(Tool==Order.Line || Tool==Order.Room) && anchor==null;
+            string info=Tool==Order.Remove?"Отменить проект или вернуть доску":Tool==Order.MoveBed?"1 × 2 м · подход слева":
+                first?"Укажите начало и конец двумя щелчками":(HoverEdge.Equals(Rules.Door) && Tool==Order.Build?"Закроет выход! ":"")+
+                $"{units} м    /    {units} дос.    /    {15*units} руб.    /    Строит "+Selected.FirstName;
+            ui.Label(info,x+14,y-58,14,Ink,true);
+            ui.Label(!first && PreviewError!=null?PreviewError:Tool==Order.Partition?"ЛКМ на участке подтвердит чертёж с дверью   /   ПКМ отменит":"ЛКМ   Разместить     /     ПКМ   Выйти",x+14,y-34,13,!first && PreviewError!=null?Rust:Muted);
+        }
+    }
+}

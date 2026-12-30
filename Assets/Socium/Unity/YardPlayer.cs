@@ -22,7 +22,7 @@ namespace Socium
         Vector2 last;
         GUIContent text;
         Light sun;
-        Texture2D white;
+        Texture2D white, portraits;
         static Vector3 Convert(V3 v) => new Vector3(v.X,v.Y,v.Z);
         static Matrix4x4 Convert(NMatrix m) => new Matrix4x4(
             new Vector4(m.M11,m.M12,m.M13,m.M14),new Vector4(m.M21,m.M22,m.M23,m.M24),
@@ -31,7 +31,7 @@ namespace Socium
         void Awake()
         {
             Application.runInBackground=true;
-            Session=new Game(Path.Combine(Application.persistentDataPath,"Saves"));
+            Session=new Game(Path.Combine(Application.persistentDataPath,"Saves"),Yard.Shift());
             meshes=MeshLibrary.Create();
             material=new Material(Resources.Load<Shader>("YardLit")) { enableInstancing=true };
             foreach(string k in meshes.Keys) batches.Add(k,new List<Matrix4x4>());
@@ -39,11 +39,12 @@ namespace Socium
             bold=Resources.Load<Font>("OpenSans-Bold");
             text=new GUIContent();
             white=Texture2D.whiteTexture;
+            portraits=Resources.Load<Texture2D>("Portraits");
             hud.Measure=Measure;
             eye=GetComponentInChildren<Camera>() ?? new GameObject("Двор · камера").AddComponent<Camera>();
             eye.transform.SetParent(transform,false);
             eye.orthographic=true;
-            eye.backgroundColor=new Color32(166,200,186,255);
+            eye.backgroundColor=new Color32(96,106,97,255);
             eye.clearFlags=CameraClearFlags.SolidColor;
             eye.nearClipPlane=.1f;
             eye.farClipPlane=95;
@@ -94,6 +95,7 @@ namespace Socium
         {
             if(Screen.height<1 || Screen.width<1) return;
             Session.Frame(Read(),hud,Time.unscaledDeltaTime);
+            material.SetFloat("_Daylight",Rules.Daylight(Session.State.Tick));
             var view=Session.Camera;
             eye.transform.position=Convert(view.Eye);
             eye.transform.LookAt(Convert(view.Center));
@@ -140,7 +142,13 @@ namespace Socium
             foreach(var op in hud.Items)
             {
                 GUI.color=Tint(op.Color);
-                if(op.Text!=null)
+                if(op.Face>0)
+                {
+                    int i=op.Face-1;
+                    GUI.DrawTextureWithTexCoords(new Rect(op.X,op.Y,op.W,op.H),portraits,
+                        new Rect((i%8*128+1)/1024f,(5-i/8)*128/768f+1/768f,126/1024f,126/768f));
+                }
+                else if(op.Text!=null)
                 {
                     float x=op.Center?op.X-Measure(op.Text,op.R,op.Bold)*.5f:op.X;
                     GUI.Label(new Rect(x,op.Y,1200,op.R*2),op.Text,Style(op.R,op.Bold));

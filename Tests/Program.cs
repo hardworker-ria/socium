@@ -197,6 +197,9 @@ internal static class Program
         Test("Последствия шума, дверь и тихий режим",Shift.Insulation);
         Test("Контур комнаты, отмена и частичный расход",Shift.Plans);
         Test("Разговор, отказ и поддержка",Shift.Talk);
+        Test("Мастерская через UI 1366",()=>Shift.Controls(1366,768));
+        Test("Мастерская через UI 1920",()=>Shift.Controls(1920,1080));
+        Test("Мастерская через UI 2560",()=>Shift.Controls(2560,1080));
         Console.WriteLine($"Прошло {passed} проверок");
     }
 

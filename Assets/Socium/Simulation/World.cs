@@ -323,6 +323,7 @@ namespace Socium
                     }
                     next = path[path.Count-1];
                 }
+                if(a.Phase==Phase.Waiting) p.Thought="Проход свободен. "+a.Why+".";
                 path.RemoveAt(path.Count-1);
                 a.Phase = Phase.Walking;
                 a.Lease = State.Tick + 1200;
@@ -332,6 +333,9 @@ namespace Socium
                 Grid.Occupy(p);
                 return;
             }
+            if(a.Phase!=Phase.Using && a.Kind==Order.Production)
+                Record(p,State.Shop.Step==JobStep.Saw?"Собираю стол. "+(p.Energy<60?"После плохого отдыха руки устают.":"Доски на месте.") :
+                    State.Shop.Task+" · "+a.Why,a.Cause);
             a.Phase = Phase.Using;
             if (a.Kind == Order.Eat) p.Facing = 0;
             if (a.Kind == Order.Sleep) p.Facing = 1;

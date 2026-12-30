@@ -58,10 +58,10 @@ namespace Socium
                     if(on) picked.Remove(p.Id);
                     else if(picked.Count<3) picked.Add(p.Id);
                 }
-                var color=on?Cream:Ink;
+                var color=on?Gold:Ink;
                 Portrait(p,xx+37,yy+40,1.14f);
                 ui.Label(p.Name,xx+72,yy+17,15,color,true);
-                ui.Label(p.Job+" · "+p.Age,xx+72,yy+42,13,on?Mint:Muted);
+                ui.Label(p.Job+" · "+p.Age,xx+72,yy+42,13,on?Ink:Muted);
                 ui.Rect(xx+13,yy+81,215,1,on?Muted:0xc9d2c4ff);
                 ui.Wrap(Roster.Advantage(p),xx+16,yy+96,208,14,color);
                 ui.Label(Roster.Trait(p)+" "+p.Empathy,xx+16,yy+153,14,on?Gold:Muted,true);

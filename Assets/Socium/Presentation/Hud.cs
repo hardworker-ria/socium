@@ -11,6 +11,7 @@ namespace Socium
         {
             public float X,Y,W,H,R;
             public uint Color;
+            public int Face;
             public string Text;
             public bool Bold,Center,Line;
         }
@@ -50,8 +51,8 @@ namespace Socium
 
     public sealed partial class Game
     {
-        const uint Green=0x203f37ff, Ink=0x213833ff, Muted=0x597168ff, Cream=0xfffaebff, White=0xffffffff,
-            Mint=0xddebd9ff, Pale=0xf0edddff, Orange=0xe57c48ff, Gold=0xffcd6cff, Rust=0xac492fff;
+        const uint Green=0x14191cfa, Ink=0xf0ebdfff, Muted=0xb7bdbaff, Cream=0x202629f7, White=0xffffffff,
+            Mint=0x39464aff, Pale=0x333a3dff, Orange=0xf7a06fff, Gold=0xe4be77ff, Rust=0xffaa83ff;
         Canvas ui;
         Vector2 cursor;
         InputFrame keys;
@@ -65,14 +66,16 @@ namespace Socium
         void Panel(float x,float y,float w,float h,uint color=Cream)
         {
             Over(x,y,w,h);
-            ui.Rect(x+1,y+4,w,h,0x1b2c2936,17);
-            ui.Rect(x,y,w,h,color,17);
+            ui.Rect(x+2,y+3,w,h,0x0e111456,2);
+            ui.Rect(x,y,w,h,color,2);
+            ui.Rect(x,y,w,1,0x626969c4);
         }
         bool Button(string title,float x,float y,float w,float h,bool active=false,float size=14)
         {
             bool over = Over(x,y,w,h);
-            ui.Rect(x,y,w,h,over?(active?0x376454ff:0xd9e8d4ff):(active?Green:Pale),9);
-            ui.Label(title,x+w*.5f,y+h*.5f-size*.63f,size,active?Cream:Ink,true,true);
+            ui.Rect(x,y,w,h,over?0x535b5eff:(active?0x485254ff:Pale),2);
+            if(active) ui.Rect(x,y,3,h,Gold);
+            ui.Label(title,x+w*.5f,y+h*.5f-size*.65f,size,active?Gold:Ink,true,true);
             if (!over || consumed || !keys.Left) return false;
             consumed = true;
             Sound?.Invoke("Click",UiVolume);
@@ -81,24 +84,11 @@ namespace Socium
 
         void Portrait(Person p,float x,float y,float scale)
         {
-            void Dot(float dx,float dy,float r,uint c) => ui.Dot(x+dx*scale,y+dy*scale,r*scale,c);
-            bool specs=p.Style==1;
-            uint hair=p.Hair==1?0x403143ffu:p.Hair==2?0xa35e36ffu:0x603829ffu, face=0xffc48fff;
-            Dot(0,0,24,specs?0xffdda4ff:0xc2ded4ff);
-            Dot(0,11,12,p.Outfit==0?0x527a9eff:0xd56e3bff);
-            if(p.Hair==2) Dot(5,-16,7,hair);
-            Dot(0,-5,15,hair);
-            Dot(0,1,13,face);
-            for (int i=-1;i<=1;i+=2)
-            {
-                Dot(12*i,1,3,face);
-                if (specs) { Dot(i*6,1,5,Ink); Dot(i*6,1,3.8f,face); }
-                Dot(i*5.7f,1,1.52f,Ink);
-                Dot(i*8,-10,5.6f,hair);
-            }
-            Dot(-2,-12,6,hair);
-            if(!specs) ui.Line(x-5*scale,y+4.4f*scale,x+5*scale,y+4.4f*scale,2.4f*scale,hair);
-            ui.Line(x-3*scale,y+7*scale,x+3*scale,y+7*scale,1.5f*scale,hair);
+            int mood=p.Doing?.Phase==Phase.Waiting?2:p.Energy<25?3:p.Doing?.Kind==Order.Talk?1:0;
+            float size=50*scale;
+            ui.Rect(x-size*.5f,y-size*.5f,size,size,p.Outfit==0?0x46525affu:0x594941ffu);
+            ui.Items.Add(new Canvas.Op { X=x-size*.5f,Y=y-size*.5f,W=size,H=size,Color=White,
+                Face=1+p.Hair*16+p.Outfit*8+p.Style*4+mood });
         }
 
         void Hud(InputFrame input, Canvas canvas)
@@ -114,154 +104,84 @@ namespace Socium
             var w=State;
             var p=Selected;
             if (p==null) return;
-            Panel(22,20,218,58,Green);
-            // Roof and two windows are the yard mark.
-            ui.Line(39,47,54,34,3,Gold);
-            ui.Line(54,34,69,47,3,Gold);
-            ui.Rect(43,46,22,15,Gold,2);
-            ui.Rect(47,49,5,6,Green,1);
-            ui.Rect(56,49,5,12,Green,1);
-            ui.Label("SOCIUM",82,29,25,Cream,true);
-            ui.Label("Солнечный двор",84,57,11,Mint);
-            float top=width*.5f-246;
-            Panel(top,20,492,58);
-            ui.Dot(top+29,49,9,0xf3a637ff);
-            for(int i=0;i<8;i++)
-            {
-                float a=i*.7854f;
-                ui.Dot(top+29+MathF.Sin(a)*14,49+MathF.Cos(a)*14,1.55f,0xe29d3fff);
-            }
-            ui.Label("Ясно",top+53,39,15,Muted,true);
-            ui.Rect(top+110,33,1.3f,32,0xd1d7c6ff);
-            ui.Label(new[]{"Сб","Вс","Пн","Вт","Ср","Чт","Пт"}[(int)((w.Tick+28800)/86400%7)],top+128,39,15,Muted,true);
-            ui.Label(Rules.Time(w.Tick),top+159,32,25,Ink,true);
+            Nameplates();
+            Panel(0,0,width,51,Green);
+            ui.Rect(0,50,width,1,0x69716aff);
+            ui.Label("SOCIUM",19,12,19,Ink,true);
+            ui.Rect(117,13,1,25,0x54605fff);
+            ui.Label(w.Shop!=null?"МАСТЕРСКАЯ":"ДВОР",133,17,13,Muted,true);
+            var day=new[]{"Сб","Вс","Пн","Вт","Ср","Чт","Пт"}[(int)((w.Tick+28800)/86400%7)];
+            float top=width*.5f-210;
+            ui.Label("Ясно",top,16,14,Muted);
+            ui.Label(day,top+69,16,14,Muted,true);
+            ui.Label(Rules.Time(w.Tick),top+102,9,23,Ink,true);
             int iSpeed=0;
-            foreach (int s in new[]{0,1,2,4})
-            {
-                float x=top+253+iSpeed++*58;
-                if (Button(s==0?"II":s+"×",x,30,50,38,Speed==s,16)) SpeedTo(s);
-            }
-            Panel(width-313,20,291,58,Green);
-            ui.Dot(width-285,49,10,Gold);
-            ui.Label("Р",width-285,39,14,Ink,true,true);
-            ui.Label($"{w.Funds/100} руб.",width-264,36,19,Cream,true);
-            ui.Rect(width-185,33,1,32,0x6a8575ff);
-            ui.Label($"Доски   {w.AvailableWood}",width-165,38,16,Cream,true);
-            ui.Label(Hosting?"Хост":Connected?"Сеть":"Двор",width-74,39,14,Gold,true);
-
-            float leftH=people?56+w.People.Count*59:50;
-            Panel(22,98,218,leftH);
-            ui.Label("Жители",40,112,17,Ink,true);
-            ui.Label(w.People.Count.ToString(),126,114,15,Muted,true);
-            if(Button(people?"−":"+",193,107,34,31)) people=!people;
+            foreach(int rate in new[]{0,1,2,4})
+                if(Button(rate==0?"II":rate+"×",top+195+iSpeed++*49,8,45,34,Speed==rate,15)) SpeedTo(rate);
+            ui.Label("КАССА",width-373,18,11,Muted,true);
+            ui.Label($"{w.Funds/100} руб.",width-319,13,17,Gold,true);
+            ui.Label("ДОСКИ",width-209,18,11,Muted,true);
+            ui.Label(w.AvailableWood.ToString(),width-152,13,17,Ink,true);
+            ui.Label(Hosting?"Хост":Connected?"В сети":"Локально",width-99,16,14,Muted);
+            float bottom=height-58;
+            float listH=people?45+w.People.Count*48:42;
+            Panel(13,64,253,listH);
+            ui.Label("ЖИЛЬЦЫ    "+w.People.Count,27,76,13,Muted,true);
+            if(Button(people?"−":"+",226,71,30,27)) people=!people;
             if(people)
             {
                 int row=0;
                 foreach(var who in w.People)
                 {
-                    float y=145+row++*59;
-                    if(Button("",31,y,200,53,PersonId==who.Id)) { PersonId=who.Id; wardrobe=false; }
-                    Portrait(who,58,y+26,.85f);
-                    uint color=PersonId==who.Id?Cream:Ink;
-                    ui.Label(who.Name.Split(' ')[0],86,y+6,15,color,true);
-                    ui.Label(Task(who),86,y+28,12,PersonId==who.Id?Mint:Muted);
+                    float y=102+row++*48;
+                    bool on=PersonId==who.Id;
+                    if(Button("",20,y,239,45,on)) { PersonId=who.Id; wardrobe=false; Menu=Order.None; }
+                    Portrait(who,44,y+22,.73f);
+                    ui.Label(who.FirstName,70,y+4,15,Ink,true);
+                    ui.Label(Task(who),70,y+24,12,on?Ink:Muted);
+                    ui.Label(who.Energy.ToString(),224,y+10,14,who.Energy<=25?Orange:Muted,true);
+                    ui.Rect(217,y+32,31,3,Green);
+                    ui.Rect(217,y+32,.31f*who.Energy,3,who.Energy<=25?Orange:Gold);
                 }
             }
-
-            float card=width-313;
-            Panel(card,98,291,414);
-            Portrait(p,card+41,142,1.31f);
-            ui.Label(p.Name,card+83,115,19,Ink,true);
-            ui.Label(p.Job+" · "+p.Age,card+84,143,15,Muted);
-            ui.Rect(card+17,179,257,93,Mint,12);
-            ui.Label(Task(p),card+30,189,16,Ink,true);
-            ui.Wrap(p.Thought,card+30,214,228,13,Ink,3);
-            var active=p.Doing;
-            if(active!=null && active.Phase==Phase.Using)
-                ui.Rect(card+24,266,242f*active.Elapsed/active.Duration,4,0x488869ff,2);
-            void Stat(string label,int value,int index)
-            {
-                float x=card+20,y=286+index*29;
-                ui.Label(label,x,y,14,Muted);
-                ui.Rect(x+100,y+6,112,8,Pale,4);
-                ui.Rect(x+100,y+6,1.12f*value,8,value<31?Orange:0x599a71ff,4);
-                ui.Label(value.ToString(),x+222,y-1,15,value<31?Rust:Ink,true);
-            }
-            Stat("Сытость",p.Satiety,0);
-            Stat("Силы",p.Energy,1);
-            Stat("Комфорт",p.Comfort,2);
-            Stat("Общение",p.Social,3);
-            if(Button(p.Autonomous?"Прервать":"Автономия",card+16,411,126,37,true))
-                Send(p.Autonomous?Order.Stop:Order.Resume);
-            if(Button(Follow?"Вернуться":"Следовать",card+149,411,126,37,Follow)) Track();
-            if(Button("Одежда",card+16,457,126,37,wardrobe)) wardrobe=!wardrobe;
-            if(Button("История",card+149,457,126,37,journal)) { journal=!journal; history=0; }
-
-            if (wardrobe)
-            {
-                Panel(card,522,291,98);
-                ui.Label(p.Outfit==0?"Рабочая куртка":"Тёплый свитер",card+20,535,16,Ink,true);
-                if(Button("Сменить комплект",card+16,569,259,36,true)) Send(Order.Outfit);
-            }
-            else if(p.Queue.Count>0)
-            {
-                Panel(card,522,291,88);
-                ui.Label("Затем · "+Rules.Label(p.Queue[0].Kind),card+15,534,14,Ink,true);
-                if(Button("Убрать",card+16,563,91,33)) Send(Order.Drop);
-                if(p.Queue.Count>1 && Button("Последнее вперёд",card+113,563,162,33))
-                    Send(Order.Promote,index:p.Queue.Count-1);
-            }
-
+            float next=74+listH;
+            if(w.Shop!=null) next=ShopPanel(next);
             var r=w.Roof;
             if(r.State==Reply.Open)
             {
-                float y=113+leftH;
-                Panel(22,y,291,193);
-                ui.Label("Крыша в субботу",39,y+15,18,Ink,true);
-                ui.Wrap(w.Find(r.To).Name+", поможешь мне с крышей в "+Rules.Time(r.Due)+"?",39,y+49,248,15,Ink);
-                ui.Label("Решение через "+(r.Last-w.Tick)+" сек.",39,y+98,14,Rust,true);
-                if(Button("Помогу",36,y+132,119,42,true)) Send(Order.Accept);
-                if(Button("Не смогу",162,y+132,136,42)) Send(Order.Decline);
+                Panel(13,next,253,144);
+                ui.Label("Михаил   /   "+Rules.Time(r.Due),27,next+10,15,Gold,true);
+                ui.Wrap(w.Find(r.To).FirstName+", поможешь мне с крышей?",27,next+35,222,14,Ink);
+                ui.Label("Ответ до "+Rules.Time(r.Last),27,next+78,13,Muted);
+                if(Button("Помогу",23,next+101,110,33,true)) Send(Order.Accept);
+                if(Button("Не смогу",139,next+101,116,33)) Send(Order.Decline);
             }
             else if(r.State!=Reply.Upcoming)
             {
-                float y=113+leftH;
-                Panel(22,y,250,116);
-                ui.Label("Михаил  ·  доверие "+r.Trust,39,y+14,15,Ink,true);
-                ui.Wrap(r.Outcome,39,y+42,216,14,Muted,3);
+                Panel(13,next,253,113);
+                ui.Label("Михаил  ·  доверие "+r.Trust,27,next+11,15,Ink,true);
+                ui.Wrap(r.Outcome,27,next+39,224,13,Muted,4);
             }
-
-            float bar=width*.5f-365, by=height-78;
-            Panel(bar,by,730,58);
-            if(Button("Строить",bar+9,by+9,114,40,Tool!=Order.None)) Tool=Tool==Order.None?Order.Build:Order.None;
-            if(Button(Roof?"Снять крышу":"Крыша",bar+130,by+9,119,40,Roof)) Roof=!Roof;
-            if(Button("Журнал",bar+256,by+9,105,40,journal)) { journal=!journal; history=0; }
-            if(Button("Сохранения",bar+368,by+9,131,40,files)) { files=!files; network=false; }
-            if(Button("Кооператив",bar+506,by+9,127,40,network)) { network=!network; files=false; }
-            if(Button("Домой",bar+640,by+9,80,40)) { Follow=false; Camera=new Orbit(); }
-            if(Button("Новая игра",22,by+7,155,44)) BeginDraft();
-            if(Button("Звук",width-137,by+7,115,44,audioPanel)) audioPanel=!audioPanel;
+            PersonPanel(p);
+            Panel(0,bottom,width,58,Green);
+            float bar=width*.5f-387,by=bottom+9;
+            if(Button("Строить",bar,by,102,40,Tool!=Order.None)) SetTool(Tool==Order.None ? Order.Build : Order.None);
+            if(Button(Roof?"Снять крышу":"Крыша",bar+107,by,116,40,Roof)) Roof=!Roof;
+            if(Button("Журнал",bar+228,by,96,40,journal)) { journal=!journal; history=0; }
+            if(Button("Сохранения",bar+329,by,122,40,files)) { files=!files; network=false; }
+            if(Button("Кооператив",bar+456,by,122,40,network)) { network=!network; files=false; }
+            if(Button("Домой",bar+583,by,90,40)) { Follow=false; Camera=new Orbit(); }
+            if(w.Shop!=null && Button("Шум",bar+678,by,96,40,acoustics)) { Roof=false; acoustics=!acoustics; }
+            if(Button("Новая игра",13,by,138,40)) BeginDraft();
+            if(Button("Звук",width-125,by,112,40,audioPanel)) audioPanel=!audioPanel;
             if(audioPanel) SoundPanel();
-            if (Tool!=Order.None)
+            if(Tool!=Order.None) ConstructionPanel(bar,bottom);
+            else if(!files && !network && !journal && Menu==Order.None)
             {
-                Panel(bar,by-108,730,97);
-                if(Button("Стена · 1 м",bar+12,by-97,145,35,Tool==Order.Build)) Tool=Order.Build;
-                if(Button("Демонтаж",bar+164,by-97,135,35,Tool==Order.Remove)) Tool=Order.Remove;
-                if(Button("Перенос кровати",bar+306,by-97,175,35,Tool==Order.MoveBed)) Tool=Order.MoveBed;
-                if(w.Training)
-                {
-                    if(Button("Мгновенно · "+(instant?"вкл":"выкл"),bar+488,by-97,230,35,instant)) instant=!instant;
-                }
-                else ui.Label("Строит "+p.Name,bar+496,by-89,15,Ink,true);
-                string hint=Tool==Order.Build?(HoverEdge.Equals(Rules.Door)?"Закроет выход! ":"")+"1 доска · 15 руб.":Tool==Order.Remove?"Вернётся 1 доска":"1 × 2 м · подход слева";
-                ui.Label((PreviewError??hint)+"    /    ПКМ для выхода",bar+20,by-48,15,PreviewError!=null?Rust:Ink,true);
-            }
-            else if (!files && !network && !journal && Menu==Order.None)
-            {
-                string help=Follow?"F   Вернуться к участку":Speed==0?"Пауза   ·   Пробел продолжит игру":
-                    "ЛКМ   Выбрать     /     ПКМ   Приказ     /     Shift   В очередь";
-                ui.Rect(width*.5f-237,by-41,474,32,0x1b392fcf,12);
-                ui.Label(help,width*.5f,by-34,13,Cream,true,true);
+                string help=Follow?"F   Вернуться к участку":Speed==0?"Пауза   ·   Пробел продолжит игру":MarkRooms?
+                    "Охра   Зона пилы     /     Синий   За стеной":"ЛКМ   Выбрать     /     ПКМ   Приказ или разговор     /     Shift   В очередь";
+                ui.Rect(width*.5f-267,bottom-34,534,28,0x101414d9);
+                ui.Label(help,width*.5f,bottom-29,13,Ink,true,true);
             }
             if(journal) LogPanel();
             if(files || network) SessionPanel();
@@ -270,15 +190,15 @@ namespace Socium
                 var m=menuAt/ui.Scale;
                 float x=Math.Clamp(m.X,18,width-258), y=Math.Clamp(m.Y,85,height-193);
                 Panel(x,y,236,96);
-                ui.Label(Menu==Order.Eat?"Яблоко на столе":Menu==Order.Buy?"Тарелка пуста":Menu==Order.Sleep?"Кровать":p.Name,x+16,y+11,16,Ink,true);
-                string action=Menu==Order.Buy?"Яблоко · "+(p.FoodPrice/100)+" руб.":Rules.Label(Menu);
+                ui.Label(Menu==Order.Eat?"Яблоко на столе":Menu==Order.Buy?"Тарелка пуста":Menu==Order.Sleep?"Кровать":Menu==Order.Talk?State.Find(partner).Name:Menu==Order.Timber?"Склад":Menu==Order.Assign || Menu==Order.Contract?"Верстак":p.Name,x+16,y+11,16,Ink,true);
+                string action=Menu==Order.Buy?"Яблоко · "+(p.FoodPrice/100)+" руб.":Menu==Order.Contract?"Взять заказ":Menu==Order.Assign?"Назначить на этап":Menu==Order.Timber?"6 досок · 96 руб.":Rules.Label(Menu);
                 if(Button(action,x+11,y+44,214,40,true)) Send(Menu,keys.Shift);
             }
             if(messageTime>0 || Timer.Debt>=2)
             {
                 string s=messageTime>0?Message:"Замедление · долг "+(int)Timer.Debt+" тиков";
-                ui.Rect(width*.5f-263,91,526,51,Green,12);
-                ui.Wrap(s,width*.5f-244,99,493,14,Cream);
+                ui.Rect(width*.5f-263,91,526,51,Green,2);
+                ui.Wrap(s,width*.5f-244,99,493,14,Ink);
             }
         }
 
@@ -287,6 +207,15 @@ namespace Socium
             var a=p.Doing;
             if (a==null) return !p.Autonomous?"Ждёт приказа":p.Satiety<=30?"Хочет есть":p.Energy<=25?"Хочет спать":"Отдыхает";
             if (a.Phase==Phase.Waiting) return "Ждёт прохода";
+            if (a.Kind==Order.Talk) return a.Phase==Phase.Using?"Разговаривает":"Идёт поговорить";
+            if(a.Kind==Order.Production)
+            {
+                if(a.Phase==Phase.Walking) return State.Shop.Step switch {
+                    JobStep.Supply=>"Несёт доски", JobStep.PickUp=>"Идёт за досками",
+                    JobStep.Load=>"Идёт за столом", JobStep.Deliver=>"Несёт стол", _=>"Идёт к верстаку" };
+                return State.Shop.Step==JobStep.Saw ?
+                    State.Shop.Quiet && State.People.Exists(q=>q.Doing?.Kind==Order.Sleep)?"Ждёт тишины":"Собирает стол" : State.Shop.Task;
+            }
             if (a.Kind==Order.Haul) return "За доской";
             if (a.Kind==Order.Work) return a.Phase==Phase.Using?"Строит стену":"Несёт доску";
             if (a.Phase==Phase.Walking) return a.Kind==Order.Eat?"Идёт за яблоком":a.Kind==Order.Sleep?"Идёт спать":a.Kind==Order.Help?"Идёт к соседу":"В пути";
@@ -306,7 +235,7 @@ namespace Socium
                 if(i<0) break;
                 var e=events[i];
                 float row=y+63+j*68;
-                ui.Rect(x+22,row,438,1,0xd3dccdff);
+                ui.Rect(x+22,row,438,1,0x495053ff);
                 ui.Label(Rules.Time(e.Tick)+"   "+(State.Find(e.Actor)?.Name??"Двор"),x+22,row+6,13,Muted,true);
                 ui.Wrap(e.Text,x+22,row+25,431,14,Ink);
             }

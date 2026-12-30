@@ -16,9 +16,11 @@ internal static unsafe partial class Program
     static readonly M flip=M.CreateScale(1,1,-1);
     static readonly Vector4[] ao = new Vector4[24];
     static Font regular,bold;
+    static Texture2D portraits;
+    static bool sheet;
     static RenderTexture2D depth;
     static Material lit,shadow;
-    static int contact;
+    static int contact, daylight;
     static string FileAt(string file) => Path.Combine(AppContext.BaseDirectory,file);
     static V Mirror(V p) => new V(p.X,p.Y,-p.Z);
 
@@ -72,6 +74,14 @@ internal static unsafe partial class Program
         shadow=Make("shadow");
         lit.Maps[0].Texture=depth.Texture;
         contact=GetShaderLocation(lit.Shader,"contact[0]");
+        if(!sheet)
+        {
+            portraits=LoadTexture(FileAt("Data/Portraits.png"));
+            if(portraits.Width!=1024 || portraits.Height!=768) throw new InvalidDataException("Проверьте портреты жителей");
+            GenTextureMipmaps(ref portraits);
+            SetTextureFilter(portraits,TextureFilter.Trilinear);
+        }
+        daylight=GetShaderLocation(lit.Shader,"daylight");
         regular=OpenFont("Regular");
         bold=OpenFont("Bold");
     }
@@ -85,7 +95,13 @@ internal static unsafe partial class Program
         {
             var c=GetColor(op.Color);
             float x=op.X*s,y=op.Y*s,w=op.W*s,h=op.H*s,r=op.R*s;
-            if (op.Text!=null)
+            if(op.Face>0)
+            {
+                int index=op.Face-1;
+                DrawTexturePro(portraits,new Rectangle(index%8*128+1,index/8*128+1,126,126),
+                    new Rectangle(x,y,w,h),default,0,Color.White);
+            }
+            else if (op.Text!=null)
             {
                 Font font=op.Bold?bold:regular;
                 if (op.Center) x-=Measure(op.Text,r,op.Bold)*.5f;
@@ -106,9 +122,18 @@ internal static unsafe partial class Program
         var up=V.Cross(right,forward);
         float extentY=camera.FovY*.5f;
         float extentX=extentY*GetScreenWidth()/GetScreenHeight();
+        int tile=-1;
         foreach (var p in stage.Parts)
         {
             if(depthOnly && (p.Name=="Patch" || p.Name=="Ground" || p.Name=="Rug" || p.Name=="Mark")) continue;
+            if(sheet && p.Name.StartsWith("Chest"))
+            {
+                if(tile>=0) EndScissorMode();
+                tile++;
+                int scale=depthOnly?0:128;
+                if(scale!=0) BeginScissorMode(tile%8*scale,tile/8*scale,scale,scale);
+                else BeginScissorMode(0,0,2048,2048);
+            }
             var model=models[p.Name];
             if(!depthOnly)
             {
@@ -118,11 +143,13 @@ internal static unsafe partial class Program
             }
             DrawMesh(model.Mesh,mat,M.Transpose(flip*p.Matrix*flip));
         }
+        if(tile>=0) EndScissorMode();
         EndMode3D();
     }
     static void Render(Game game,Canvas ui)
     {
         var yard=game.Stage;
+        SetShaderValue(lit.Shader,daylight,Rules.Daylight(game.State.Tick),ShaderUniformDataType.Float);
         var center=new V(12,0,-12);
         var sun=new Camera3D(center+V.Normalize(new V(-.57f,1,.52f))*40,center,V.UnitY,34,CameraProjection.Orthographic);
         var camera=game.Camera;
@@ -143,7 +170,7 @@ internal static unsafe partial class Program
         Array.Clear(ao,i,ao.Length-i);
         SetShaderValueV(lit.Shader,contact,ao,ShaderUniformDataType.Vec4,ao.Length);
         BeginDrawing();
-        ClearBackground(GetColor(0xa6c8baff));
+        ClearBackground(GetColor(sheet?0x475152ffu:0x606a61ffu));
         Pass(view,yard,lit);
         DrawUi(ui);
         EndDrawing();
@@ -167,12 +194,14 @@ internal static unsafe partial class Program
 
     static void Main(string[] args)
     {
-        bool capture=args.Contains("--record") || args.Contains("--capture") || args.Contains("--check") || args.Contains("--bench");
+        sheet=args.Contains("--portraits");
+        bool capture=sheet || args.Contains("--record") || args.Contains("--capture") || args.Contains("--check") || args.Contains("--bench");
         int idx=Array.IndexOf(args,"--size");
         int w=idx<0?1440:int.Parse(args[idx+1]), h=idx<0?810:int.Parse(args[idx+2]);
+        if(sheet) { w=1024; h=768; }
         SetConfigFlags(ConfigFlags.ResizableWindow|ConfigFlags.Msaa4xHint|ConfigFlags.AlwaysRunWindow|
                        (capture?ConfigFlags.HiddenWindow:0));
-        InitWindow(w,h,"SOCIUM  /  Двор");
+        InitWindow(w,h,"SOCIUM  /  Мастерская");
         SetExitKey(K.Null);
         SetWindowMinSize(960,540);
         if(!capture && idx<0)
@@ -189,7 +218,8 @@ internal static unsafe partial class Program
         }
         SetTargetFPS(60);
         string dir=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Socium","Yard");
-        using var game=new Game(dir);
+        bool shift=args.Contains("--shift") || !capture && !args.Contains("--yard");
+        using var game=new Game(dir,shift?Yard.Shift():Yard.Create());
         var ui=new Canvas { Measure=Measure };
         Setup();
         var effects=new Dictionary<string,Sound>();
@@ -210,7 +240,8 @@ internal static unsafe partial class Program
         }
         if (args.Contains("--host")) game.StartHost();
         if (args.Contains("--join")) game.Join();
-        if (args.Contains("--record")) Record(game,ui);
+        if(sheet) PortraitSheet(game,ui);
+        else if (args.Contains("--record")) Record(game,ui);
         else if (args.Contains("--check")) CheckCoop(game,ui,args.Contains("--host"));
         else if (args.Contains("--bench")) Benchmark(game,ui);
         else if (capture)
@@ -223,7 +254,26 @@ internal static unsafe partial class Program
                 TakeScreenshot(name+".png");
             }
             Capture("yard");
-            if(args.Contains("--all"))
+            if(shift)
+            {
+                game.Send(Order.Contract);
+                for(int i=1;i<=835;i++)
+                {
+                    game.Frame(frame,ui,.05f);
+                    if(i==120) Capture("haul");
+                    if(i==335) Capture("work");
+                    if(i==740) Capture("deliver");
+                }
+                Capture("paid");
+                game.Send(Order.Timber);
+                game.PersonId=1;
+                game.Tool=Order.Partition;
+                game.Send(Order.Partition);
+                game.Tool=Order.None;
+                for(int i=0;i<550;i++) game.Frame(frame,ui,.05f);
+                Capture("partition");
+            }
+            else if(args.Contains("--all"))
             {
                 var newGame=ui.Items.Last(x=>x.Text=="Новая игра");
                 frame.Mouse=new Vector2(newGame.X,newGame.Y+4)*ui.Scale;
@@ -270,6 +320,7 @@ internal static unsafe partial class Program
             Render(game,ui);
         }
         foreach(var m in models.Values) UnloadMesh(m.Mesh);
+        if(!sheet) UnloadTexture(portraits);
         UnloadFont(regular);
         UnloadFont(bold);
         UnloadRenderTexture(depth);

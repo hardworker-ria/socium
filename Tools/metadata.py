@@ -37,9 +37,10 @@ def meta(p):
         uid=md5(('SOCIUM/'+p.relative_to(root).as_posix()).encode()).hexdigest()
         header='fileFormatVersion: 2\nguid: '+uid+'\n'
         options=''
-        importer={'.cs':'MonoImporter','.asmdef':'AssemblyDefinitionImporter','.bytes':'TextScriptImporter',
+        importer={'.png':'TextureImporter','.cs':'MonoImporter','.asmdef':'AssemblyDefinitionImporter','.bytes':'TextScriptImporter',
                   '.wav':'AudioImporter','.xml':'TextScriptImporter','.shader':'ShaderImporter','.ttf':'TrueTypeFontImporter'}.get(p.suffix,'DefaultImporter')
         if p.is_dir(): header+='folderAsset: yes\n'
+        if importer=='TextureImporter': options='  serializedVersion: 12\n  nPOTScale: 0\n  mipmaps:\n    enableMipMap: 1\n  maxTextureSize: 1024\n  textureType: 0\n'
         if importer=='MonoImporter': options='  serializedVersion: 2\n  defaultReferences: []\n  executionOrder: 0\n  icon: {instanceID: 0}\n'
         if importer=='AudioImporter': options='  serializedVersion: 7\n  defaultSettings:\n    serializedVersion: 2\n    loadType: 0\n    sampleRateSetting: 0\n    sampleRateOverride: 32000\n    compressionFormat: 0\n    quality: 1\n    conversionMode: 0\n    preloadAudioData: 1\n  platformSettingOverrides: {}\n  forceToMono: 1\n  normalize: 0\n  loadInBackground: 0\n  ambisonic: 0\n  3D: 0\n'
         if importer=='TrueTypeFontImporter': options='  serializedVersion: 4\n  fontSize: 16\n  includeFontData: 1\n  characterSpacing: 0\n  characterPadding: 1\n  characterSet: 0\n  fontNames: []\n  fallbackFontReferences: []\n  customCharacters: \n  fontRenderingMode: 0\n  ascentCalculationMode: 1\n  useLegacyBoundsCalculation: 0\n  shouldRoundAdvanceValue: 1\n'

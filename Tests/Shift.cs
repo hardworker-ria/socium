@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Numerics;
 using System.Linq;
 using Socium;
 
@@ -168,5 +169,53 @@ internal static class Shift
         Check(!s.Processed.Last().Accepted,"Нельзя спамить");
         Step(w,905);
         Check(s.Find(1).WorkRate(s.Tick)==100,"Временный эффект");
+    }
+    public static void Controls(int width,int height)
+    {
+        var all=Geometry.Read(File.ReadAllBytes("Assets/Socium/Art/Resources/Yard.bytes"));
+        using var g=new Game(Path.GetTempPath(),Yard.Shift());
+        var ui=new Canvas { Measure=(s,h,b)=>s.Length*h*.53f };
+        var f=new InputFrame { Size=new Vector2(width,height) };
+        void Paint(float time=0)
+        {
+            g.Frame(f,ui,time);
+            Check(g.Stage.Parts.All(p=>all.ContainsKey(p.Name) && float.IsFinite(p.Matrix.GetDeterminant())),"Ресурс сцены");
+        }
+        void Hit(Vector2 pos,bool right=false)
+        {
+            f.Mouse=pos;
+            f.Right=right;
+            f.Left=!right;
+            Paint();
+            f.Left=f.Right=false;
+            Paint();
+        }
+        void Button(string title)
+        {
+            var op=ui.Items.Last(x=>x.Text==title);
+            Hit(new Vector2(op.X,op.Y+5)*ui.Scale);
+        }
+        Paint();
+        Hit(g.Project(11.5f,1.31f,8.5f),true);
+        Button("Поддержать");
+        Paint(.1f);
+        Check(g.Selected.Doing?.Kind==Order.Talk,"ПКМ на собеседнике");
+        for(int i=0;i<80;i++) Paint(.1f);
+        Hit(g.Project(9.5f,.95f,15.5f));
+        Button("Взять заказ");
+        Paint(.1f);
+        Check(g.State.Shop.Active,"Верстак мышью");
+        Button("Беречь сон   /   нет");
+        Paint(.1f);
+        Check(g.State.Shop.Quiet,"Расписание");
+        Button("Шум");
+        Check(g.Stage.Parts.Any(p=>p.Name=="LoudTile"),"Слой шума");
+        for(int i=0;i<500;i++) Paint(.1f);
+        Check(g.State.Shop.Sold==1,"Доставка через UI");
+        Button("Перегородка   /   5 досок");
+        Check(g.Preview.Count==5,"Контур спальни");
+        Hit(g.Project(12,0,13));
+        Paint(.1f);
+        Check(g.State.Projects==5,"Чертёж из интерфейса");
     }
 }

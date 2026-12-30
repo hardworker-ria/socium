@@ -40,6 +40,43 @@ internal static partial class Program
             input.Left=false;
             game.Frame(input,ui,0);
         }
+        if(game.State.Shop!=null)
+        {
+            void Press(string title)
+            {
+                var item=ui.Items.Last(x=>x.Text==title);
+                Click(new Vector2(item.X,item.Y+5)*ui.Scale);
+            }
+            if(!host) game.PersonId=4;
+            Press("Взять заказ");
+            if(host)
+            {
+                Wait(()=>game.Server.Pending==2,0);
+                game.SpeedTo(4);
+            }
+            Wait(()=>game.State.Shop.Sold==1,.15f);
+            var paid=game.State;
+            if(paid.Balance!=49000 || paid.Find(1).Wallet!=6000 || paid.Find(4).Wallet!=3000 || paid.Planks!=5 || paid.Shop.Lead!=1)
+                throw new Exception("Состояние мастерской расходится");
+            if(!host)
+            {
+                Press("Перегородка   /   5 досок");
+                Click(game.Project(12,0,13));
+            }
+            Wait(()=>game.State.Doors.Count==1 && game.State.Projects==0,.15f);
+            if(game.ViewMap.RoomArea(game.State.Bed)!=15 || game.State.Balance!=41500)
+                throw new Exception("Разные спальни");
+            if(host)
+            {
+                var decisions=game.State.Processed;
+                if(decisions.Count!=3 || decisions.Count(r=>r.Accepted)!=2) throw new Exception("Нет решения по чертежу гостя");
+                for(int i=0;i<10;i++) { game.Frame(input,ui,.1f); Thread.Sleep(20); }
+            }
+            Render(game,ui);
+            TakeScreenshot(host?"foreman.png":"guest.png");
+            Console.WriteLine("COOP WORKSHOP OK "+(host?"host":"client")+" tick "+game.State.Tick);
+            return;
+        }
         Click(game.Project(10.5f,.95f,13.31f));
         var button=ui.Items.Last(x=>x.Text=="Съесть яблоко");
         Click(new Vector2(button.X,button.Y+5)*ui.Scale);

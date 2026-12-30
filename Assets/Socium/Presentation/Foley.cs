@@ -25,7 +25,7 @@ namespace Socium
                 {
                     if(old!=p.At)
                     {
-                        if(Edge.Between(old,p.At).Equals(Rules.Door)) Sound?.Invoke("Latch",WorldVolume*.62f);
+                        if(Edge.Between(old,p.At).Equals(Rules.Door) || w.Doors.Contains(Edge.Between(old,p.At))) Sound?.Invoke("Latch",WorldVolume*.62f);
                         else Sound?.Invoke(p.At.X>=8 && p.At.X<15 && p.At.Z>=11 && p.At.Z<16 ? "FloorStep" : "PathStep",WorldVolume*.53f);
                     }
                     var a=p.Doing;

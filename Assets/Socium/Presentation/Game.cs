@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Collections.Generic;
 using System.Numerics;
 using System.Net.Sockets;
 
@@ -45,7 +46,44 @@ namespace Socium
         bool people = true, journal, network, files, wardrobe, instant = true, backup;
         int history;
         Cell menuCell;
-        int menuVersion;
+        int menuVersion, partner;
+        Edge? anchor;
+        bool acoustics;
+        public readonly List<Edge> Preview = new List<Edge>();
+        public bool MarkRooms => acoustics && State.Shop!=null && !Roof;
+        public bool Shaping => Tool==Order.Line || Tool==Order.Room || Tool==Order.Portal || Tool==Order.Partition;
+        Map guestMap;
+        WorldState guestState;
+        int guestVersion;
+        long guestTick;
+        public Map ViewMap
+        {
+            get
+            {
+                if(client?.Ready!=true) return Server.Grid;
+                if(guestState!=State || guestVersion!=State.MapVersion || (Tool!=Order.None && guestTick!=State.Tick))
+                {
+                    guestState=State;
+                    guestVersion=State.MapVersion;
+                    guestTick=State.Tick;
+                    guestMap=new Map(State);
+                }
+                return guestMap;
+            }
+        }
+        void SetTool(Order tool)
+        {
+            Tool=tool;
+            anchor=null;
+            Menu=Order.None;
+            Preview.Clear();
+        }
+        Command Shape()
+        {
+            var edge=anchor??HoverEdge;
+            return new Command { Actor=PersonId, Kind=Tool, At=Tool==Order.Room ? (anchor?.At??Hover) : Tool==Order.Partition ? default : edge.At,
+                Vertical=edge.Vertical, End=Tool==Order.Partition ? default : Hover };
+        }
         Vector2 menuAt;
         Vector2 viewport;
         int resume = 1;
@@ -64,7 +102,8 @@ namespace Socium
             PersonId = initial.People[0].Id;
             Timer.Speed = 1;
             Timer.DebtReset();
-            Menu = Tool = Order.None;
+            SetTool(Order.None);
+            acoustics=false;
             history = 0;
             Follow = false;
         }
@@ -93,6 +132,10 @@ namespace Socium
                 Version = Menu!=Order.None && Menu==kind ? menuVersion :
                     kind == Order.Accept || kind == Order.Decline ? State.Roof.Version :
                     kind == Order.Sleep || kind == Order.MoveBed ? State.BedVersion : State.AppleVersion };
+            if(kind==Order.Assign || kind==Order.Contract)
+                c.Version=Menu==kind?menuVersion:State.Shop.Revision;
+            if(kind==Order.Talk) c.Index=partner;
+            if(kind==Order.Partition || kind==Order.Portal || kind==Order.Line || kind==Order.Room) c=Shape();
             if (client != null) client.Submit(c);
             else Server.Submit(c);
             if (Speed == 0) Tell("Приказ в плане. Пробел продолжит игру.");
@@ -208,14 +251,14 @@ namespace Socium
             if (input.Load) Load();
             if (input.ToggleRoof) Roof = !Roof;
             if (input.Journal) { journal=!journal; history=0; }
-            if (input.Build) Tool = Tool==Order.Build ? Order.None : Order.Build;
+            if (input.Build) SetTool(Tool==Order.Build ? Order.None : Order.Build);
             if (input.Follow) Track();
             if (input.Escape)
             {
                 if (audioPanel) audioPanel=false;
                 else if (Menu != Order.None) Menu=Order.None;
                 else if (network || files || journal || wardrobe) network = files = journal = wardrobe = false;
-                else if (Tool != Order.None) Tool=Order.None;
+                else if (Tool != Order.None) SetTool(Order.None);
                 else if (Follow) Track();
                 else people = !people;
             }
@@ -230,9 +273,10 @@ namespace Socium
                 new Cell(Hover.X,(int)MathF.Round(pos.Z)),vertical);
             if (Tool!=Order.None)
             {
-                var map=client!=null?new Map(State):Server.Grid;
-                PreviewError = Tool==Order.MoveBed ? map.BedError(Hover) :
-                    map.BuildError(HoverEdge,Tool==Order.Remove);
+                var map=ViewMap;
+                Preview.Clear();
+                PreviewError = Shaping ? map.Blueprint(Shape(),Preview,out _) : Tool==Order.MoveBed ? map.BedError(Hover) :
+                    Tool==Order.Build && State.Shop!=null ? map.Blueprint(Shape(),Preview,out _) : map.BuildError(HoverEdge,Tool==Order.Remove);
             }
             uiHover=consumed=false;
             Hud(input,canvas);
@@ -253,9 +297,11 @@ namespace Socium
             if (Menu!=Order.None) { Menu=Order.None; return; }
             if (Tool!=Order.None)
             {
-                if (input.Right) Tool=Order.None;
+                if (input.Right) SetTool(Order.None);
+                else if((Tool==Order.Room || Tool==Order.Line) && anchor==null && Rules.Inside(Hover))
+                    anchor=Tool==Order.Room ? new Edge(Hover) : HoverEdge;
                 else if (PreviewError!=null) Tell(PreviewError);
-                else { Send(Tool==Order.Build && !instant ? Order.Plan : Tool); if (Tool==Order.MoveBed) Tool=Order.None; }
+                else { Send(Tool==Order.Build && !instant ? Order.Plan : Tool); if (Shaping || Tool==Order.MoveBed) SetTool(Order.None); }
                 return;
             }
             bool Hit(float x,float y,float z,float r) =>
@@ -264,14 +310,31 @@ namespace Socium
             {
                 if (p.Doing?.Kind==Order.Sleep && p.Doing.Phase==Phase.Using) continue;
                 if (Hit(p.X,1.31f,p.Z,.464f) || Hit(p.X,.668f,p.Z,.48f))
-                { PersonId=p.Id; wardrobe=false; return; }
+                {
+                    if(input.Right && p.Id!=PersonId)
+                    {
+                        partner=p.Id;
+                        menuAt=input.Mouse;
+                        Menu=Order.Talk;
+                    }
+                    else { PersonId=p.Id; wardrobe=false; }
+                    return;
+                }
             }
             menuAt=input.Mouse;
             menuCell=Hover;
             var b=State.Bed;
             bool house=Hover.X>=8 && Hover.X<15 && Hover.Z>=11 && Hover.Z<16;
             if (Roof && house) { Roof=false; return; }
-            if (!Roof && (Hit(10.5f,.951f,13.31f,.687f) || Hover==Rules.Table)) Menu=State.Stock>0?Order.Eat:Order.Buy;
+            if(wantsBench() && !Roof)
+            {
+                Menu=State.Shop.Active?Order.Assign:Order.Contract;
+                menuVersion=State.Shop.Revision;
+                return;
+            }
+            bool wantsBench() => State.Shop!=null && (Hit(9.5f,.95f,15.5f,.67f) || Hover==Workshop.Bench);
+            if(State.Shop!=null && (Hover==new Cell(12,7) || Hit(12.5f,.25f,7.5f,.46f))) Menu=Order.Timber;
+            else if (!Roof && (Hit(10.5f,.951f,13.31f,.687f) || Hover==Rules.Table)) Menu=State.Stock>0?Order.Eat:Order.Buy;
             else if ((!Roof || !house) && (Hit(b.X+.5f,.52f,b.Z+.5f,.68f) || Hit(b.X+.5f,.56f,b.Z+1.5f,.7f))) Menu=Order.Sleep;
             else if (input.Right && Rules.Inside(Hover)) Menu=Order.Walk;
             menuVersion=Menu==Order.Sleep?State.BedVersion:State.AppleVersion;

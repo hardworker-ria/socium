@@ -3,7 +3,7 @@ set -eu
 cd "$(dirname "$0")/.."
 dest="$PWD/Artifacts/win-x64"
 dotnet publish Tools/Desktop/Desktop.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=false -p:UseSharedCompilation=false -o "$dest"
-for asset in Socium.Yard.exe Socium.Yard.dll raylib.dll coreclr.dll Data/Yard.bytes Data/OpenSans-Regular.ttf Data/Bite.wav Data/PathStep.wav Data/Latch.wav Data/Click.wav Data/FloorStep.wav yard.vert.glsl; do
+for asset in Socium.Yard.exe Socium.Yard.dll raylib.dll coreclr.dll Data/Yard.bytes Data/Portraits.png Data/OpenSans-Regular.ttf Data/Bite.wav Data/PathStep.wav Data/Latch.wav Data/Click.wav Data/FloorStep.wav yard.vert.glsl; do
     test -s "$dest/$asset"
 done
 cp Tools/quickstart.txt "$dest/START.txt"

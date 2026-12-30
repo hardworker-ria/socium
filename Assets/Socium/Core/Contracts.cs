@@ -177,6 +177,11 @@ namespace Socium
         public static readonly Edge Door = new Edge(new Cell(11, 11));
         public static readonly Cell[] Directions = { new Cell(0,1), new Cell(1,0), new Cell(0,-1), new Cell(-1,0) };
         public static bool Inside(Cell c) => c.Floor == 0 && (uint)c.X < Size && (uint)c.Z < Size;
+        public static float Daylight(long tick)
+        {
+            float h=(tick+28800)%86400/3600f;
+            return Math.Clamp(Math.Min((h-5)/3,(21-h)/3),0f,1f);
+        }
         public static string Time(long tick)
         {
             long seconds = tick + 8 * 3600;
