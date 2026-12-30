@@ -221,6 +221,9 @@ internal static class Program
         Test("Мороз, щиток, тёплая одежда, ремонт сети и сон",Winter.Sleep);
         Test("Энергия при разделении и слиянии, открытая дверь, монтаж радиатора",Winter.Divide);
         Test("Холодильник, резерв на продажу, порча и ремонт до срока",Winter.Food);
+        Test("Очередь партий, вместимость, порча и резерв",FoodStorageChecks.FoodLots);
+        Test("Пирожок в очереди, сохранение и конкурирующие команды",FoodStorageChecks.QueuedMeals);
+        Test("Приоритет сна не расходует запасы еды",FoodStorageChecks.SleepBeforeFood);
         Test("Диск, питание и проверка целостности данных тепла",Winter.Persistence);
         Console.WriteLine($"Прошло {passed} проверок");
     }

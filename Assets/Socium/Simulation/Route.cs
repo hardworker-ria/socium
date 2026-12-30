@@ -13,11 +13,11 @@ namespace Socium
                 d.Start<0 || d.Start>w.Tick || d.Elapsed(w.Tick)>=86400 || d.Neighbours.Count!=7) return false;
             var food=d.Food;
             if(food==null || double.IsNaN(food.Temperature) || Math.Abs(food.Temperature)>100 ||
-                food.Lots.Count>12 || w.Pies>12 || food.Lots.Count!=0 && food.Quantity!=w.Pies ||
+                food.Lots.Count>Pantry.Capacity || w.Pies>Pantry.Capacity || food.Lots.Count!=0 && food.Quantity!=w.Pies ||
                 food.Booked && (w.Pies<Pantry.Delivery || d.Service!=Service.Running || d.Dividend) ||
                 food.OnPlate && w.Stock==0) return false;
             foreach(var lot in food.Lots)
-                if(lot.Count<1 || lot.Count>12 || double.IsNaN(lot.Exposure) || lot.Exposure<0 || lot.Exposure>=Pantry.Limit) return false;
+                if(lot.Count<1 || lot.Count>Pantry.Capacity || double.IsNaN(lot.Exposure) || lot.Exposure<0 || lot.Exposure>=Pantry.Limit) return false;
             var ids=new System.Collections.Generic.HashSet<int>();
             var seats=new System.Collections.Generic.HashSet<int>();
             foreach(var r in d.Neighbours)

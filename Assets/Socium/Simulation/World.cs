@@ -129,7 +129,6 @@ namespace Socium
             {
                 case Order.TownWork: return StartRepair(p,c);
                 case Order.Answer: return Respond(p,c);
-                case Order.ServePie: return ServePie(p,c);
                 case Order.Pack: return Pack(p,c);
                 case Order.PowerPriority: return Priority(p,c);
                 case Order.Restock: return Restock(p,c);
@@ -237,6 +236,7 @@ namespace Socium
                     return null;
                 case Order.Walk:
                 case Order.Eat:
+                case Order.ServePie:
                 case Order.Sleep:
                     if (!State.Inside(c.At)) return "За пределами участка";
                     if (c.Append && (p.Doing != null || p.Queue.Count > 0))
@@ -286,9 +286,15 @@ namespace Socium
 
         string Start(Person p, Command c, bool automatic)
         {
-            Order kind = c.Kind;
+            bool pie=c.Kind==Order.ServePie;
+            if(pie)
+            {
+                string issue=PieError(c);
+                if(issue!=null) return issue;
+            }
+            Order kind = pie?Order.Eat:c.Kind;
             Cell goal = Grid.Use(kind,c.At);
-            if (kind == Order.Eat && (State.Stock == 0 || State.AppleVersion != c.Version)) return "Этого яблока уже нет";
+            if (!pie && kind == Order.Eat && (State.Stock == 0 || State.AppleVersion != c.Version)) return "Этого яблока уже нет";
             if (kind == Order.Sleep && !automatic && State.BedVersion != c.Version) return "Кровать уже перенесли";
             if (kind == Order.Eat || kind == Order.Sleep)
             {
@@ -297,6 +303,7 @@ namespace Socium
             }
             if (!Grid.Usable(kind) || !Grid.Path(p.Next, goal, scratch)) return "Нет прохода. Проверьте стены и дверь.";
             if (kind == Order.Walk && Grid.Busy(goal) && goal != p.Next) return "Место занято";
+            if(pie) PlatePie(p);
             Release(p);
             var path = routes[p.Id];
             path.AddRange(scratch);
@@ -338,9 +345,9 @@ namespace Socium
             p.DecideAt = State.Tick + 80;
             bool hungry = p.Satiety <= 30, sleepy = p.Energy <= 25;
             if (!hungry && !sleepy) { FreeTime(p); return; }
-            if(State.District!=null && State.Pies>State.District.Food.Reserve && hungry && State.Stock==0)
-                PlatePie(p);
-            if(State.Shop!=null && hungry && State.Stock==0 && (!sleepy || p.Satiety<=p.Energy))
+            var food=State.District?.Food;
+            bool pie=State.Stock==0 && food!=null && food.Available>0;
+            if(State.Shop!=null && hungry && State.Stock==0 && !pie && (!sleepy || p.Satiety<=p.Energy))
             {
                 string err=Harvest(p,true);
                 if(err==null) return;
@@ -351,10 +358,15 @@ namespace Socium
                     return;
                 }
             }
+            string Need(Order need)
+            {
+                bool serve=need==Order.Eat && pie;
+                return Start(p,new Command { Kind=serve?Order.ServePie:need,Version=serve?food.Revision:State.AppleVersion },true);
+            }
             Order first = hungry && (!sleepy || p.Satiety <= p.Energy) ? Order.Eat : Order.Sleep;
-            string failure = Start(p, new Command { Kind = first, Version = State.AppleVersion }, true);
+            string failure = Need(first);
             if (failure == null) return;
-            if (hungry && sleepy && Start(p,new Command { Kind = first == Order.Eat ? Order.Sleep : Order.Eat, Version = State.AppleVersion },true) == null) return;
+            if (hungry && sleepy && Need(first == Order.Eat ? Order.Sleep : Order.Eat) == null) return;
             p.Blocked = true;
             if (p.Thought != failure) Record(p,failure);
         }

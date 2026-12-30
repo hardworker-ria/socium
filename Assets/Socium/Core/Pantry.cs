@@ -14,13 +14,14 @@ namespace Socium
     public sealed class Pantry
     {
         public static readonly Cell Site=new Cell(8,15);
-        public const int Delivery=4, Price=115;
+        public const int Delivery=4, Price=115, Capacity=12;
         public const double Limit=36000;
         public double Temperature=4;
         public List<Batch> Lots=new List<Batch>();
         public int Revision, Spoiled, Delivered;
         public bool Booked, Paid, OnPlate;
         public int Reserve=>Booked?Delivery:0;
+        public int Available=>Quantity-Reserve;
         public int Freshness=>Lots.Count==0?0:(int)Math.Ceiling(100*(1-Lots[0].Exposure/Limit));
         public int Quantity
         {
@@ -28,10 +29,23 @@ namespace Socium
         }
         public void Add(int count)
         {
+            if(count<1 || count>Capacity-Quantity) throw new InvalidOperationException("Кладовая заполнена или неверная партия");
             Lots.Add(new Batch { Count=count });
             Revision++;
         }
+        public void TakeMeal() => Take(1);
         public void Take(int count)
+        {
+            if(count<1 || count>Available) throw new InvalidOperationException("Нет незарезервированных порций");
+            TakeOldest(count);
+        }
+        public void TakeDelivery()
+        {
+            if(!Booked) throw new InvalidOperationException("Нет резерва для поставки");
+            TakeOldest(Delivery);
+            Booked=false;
+        }
+        void TakeOldest(int count)
         {
             if(count>Quantity || count<1) throw new InvalidOperationException("Ошибка учёта запасов");
             while(count>0)
