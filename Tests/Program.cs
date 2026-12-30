@@ -209,6 +209,10 @@ internal static class Program
         Test("Платный ремонт, перенос и срыв обещания",Shift.Neighbor);
         Test("Кровать в четырёх направлениях, подход, сохранение, сеть и ввод",Shift.Rotate);
         Test("Мастерская на слух, перерыв и тишина",Shift.ToolsAudio);
+        Test("Рейс, загрузка в пути и накануне проверки, утро",RouteChecks.Win);
+        Test("Холодный зал и пропущенный рейс",RouteChecks.Cold);
+        Test("Один аванс на два ответа, кооператив, отмена и наём",RouteChecks.Race);
+        Test("Уговорить кондуктора, пережить аварию",RouteChecks.Interact);
         Console.WriteLine($"Прошло {passed} проверок");
     }
 

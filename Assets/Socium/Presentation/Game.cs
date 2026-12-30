@@ -273,7 +273,7 @@ namespace Socium
             if (Follow && Selected != null) Camera.Center = new Vector3(Selected.X,.94f,Selected.Z);
             Camera.Angle += input.Turn*dt*1.63f;
             if (!Follow) Camera.Center += (Camera.Right*input.Move.X + Camera.Far*input.Move.Y)*(dt*Camera.Height*.72f);
-            Camera.Constrain();
+            Camera.Constrain(State.Span);
             var pos=Camera.Ground(input.Mouse,viewport);
             Hover=new Cell((int)MathF.Floor(pos.X),(int)MathF.Floor(pos.Z));
             bool vertical = Math.Abs(pos.X-MathF.Round(pos.X)) < Math.Abs(pos.Z-MathF.Round(pos.Z));
@@ -291,11 +291,11 @@ namespace Socium
             if (!uiHover)
             {
                 Camera.Height *= MathF.Pow(.87f,input.Wheel);
-                Camera.Constrain();
+                Camera.Constrain(State.Span);
                 if (!Follow) Camera.Center += pos-Camera.Ground(input.Mouse-input.Pan,viewport);
                 if (input.Left || input.Right) Click(input);
             }
-            Camera.Constrain();
+            Camera.Constrain(State.Span);
             Stage.Build(this,dt);
         }
 
@@ -306,7 +306,7 @@ namespace Socium
             if (Tool!=Order.None)
             {
                 if (input.Right) SetTool(Order.None);
-                else if((Tool==Order.Room || Tool==Order.Line) && anchor==null && Rules.Inside(Hover))
+                else if((Tool==Order.Room || Tool==Order.Line) && anchor==null && State.Inside(Hover))
                     anchor=Tool==Order.Room ? new Edge(Hover) : HoverEdge;
                 else if (PreviewError!=null) Tell(PreviewError);
                 else { Send(Tool==Order.Build && !instant ? Order.Plan : Tool); if (Shaping || Tool==Order.MoveBed || Tool==Order.Cover) SetTool(Order.None); }
@@ -345,7 +345,7 @@ namespace Socium
             else if(State.Shop!=null && (Hover==new Cell(12,7) || Hit(12.5f,.25f,7.5f,.46f))) Menu=Order.Timber;
             else if (!Roof && (Hit(10.5f,.951f,13.31f,.687f) || Hover==Rules.Table)) Menu=State.Stock>0?Order.Eat:Order.Buy;
             else if ((!Roof || !house) && (Hit(b.X+.5f,.52f,b.Z+.5f,.68f) || Hit(State.Head.X+.5f,.56f,State.Head.Z+.5f,.7f))) Menu=Order.Sleep;
-            else if (input.Right && Rules.Inside(Hover)) Menu=Order.Walk;
+            else if (input.Right && State.Inside(Hover)) Menu=Order.Walk;
             menuVersion=Menu==Order.Sleep?State.BedVersion:State.AppleVersion;
         }
     }

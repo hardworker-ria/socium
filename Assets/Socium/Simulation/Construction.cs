@@ -78,7 +78,7 @@ namespace Socium
             Cell start=c.At,end=c.End;
             int x0=Math.Min(start.X,end.X),x1=Math.Max(start.X,end.X);
             int z0=Math.Min(start.Z,end.Z),z1=Math.Max(start.Z,end.Z);
-            if(!Rules.Inside(start) || !Rules.Inside(end)) return "За границей двора";
+            if(!w.Inside(start) || !w.Inside(end)) return "За границей двора";
             if(c.Kind==Order.Room)
             {
                 if(x0==x1 || z0==z1) return "Комната от 2 × 2 м";
@@ -112,7 +112,7 @@ namespace Socium
             }
             if(w.Shop==null) return null;
             // Evaluate the final layout, including other accepted blueprints, without mutating the live map.
-            var test=new Map(w);
+            var test=Preview();
             foreach(var person in w.People)
             {
                 var a=person.Doing;
@@ -125,6 +125,7 @@ namespace Socium
             bool Reach(Cell to) => test.Path(Rules.Depot,to,path);
             if(!Reach(Rules.Gate) || !Reach(Workshop.Station) || !Reach(Use(Order.Sleep,default)) || !Reach(Use(Order.Eat,default))
                 || (w.Shop.Dropped && !Reach(w.Shop.Cargo))) return "Закроется выход или доступ к предмету";
+            if(!test.ConnectedDistrict(path)) return "Исчезнет проход к остановке или мастерской";
             foreach(var person in w.People) if(!Reach(person.Next)) return "Житель останется без выхода";
             foreach(var e in sites) if(!Reach(e.At) && !Reach(e.Other)) return "Не подойти к месту работы";
             return null;
@@ -134,7 +135,7 @@ namespace Socium
         readonly List<int> areas = new List<int>();
         public int RoomArea(Cell at)
         {
-            if(!Rules.Inside(at)) return 0;
+            if(!w.Inside(at)) return 0;
             if(rooms==null) Flood();
             return areas[rooms[Index(at)]];
         }
@@ -157,7 +158,7 @@ namespace Socium
         // Treat doors as portals. Furniture doesn't change the envelope of a room.
         void Flood()
         {
-            int n=Rules.Size;
+            int n=w.Span;
             rooms=new int[n*n];
             Array.Fill(rooms,-1);
             areas.Clear();
@@ -165,7 +166,7 @@ namespace Socium
             var frontier=new Queue<Cell>();
             void Visit(Cell c,int id)
             {
-                if(!Rules.Inside(c) || rooms[Index(c)]>=0) return;
+                if(!w.Inside(c) || rooms[Index(c)]>=0) return;
                 rooms[Index(c)]=id;
                 frontier.Enqueue(c);
             }

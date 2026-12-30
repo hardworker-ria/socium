@@ -32,7 +32,7 @@ namespace Socium
     }
 
     public enum Order { None, Walk, Eat, Sleep, Stop, Resume, Drop, Promote, Build, Remove, MoveBed, Accept, Decline, Outfit, Buy, Help, Plan, Haul, Work,
-        Contract, Assign, Priority, Quiet, Timber, Talk, Production, Line, Room, Portal, Partition, Cover, PickFruit, Break, Contribute, Apologize, PaidHelp, Postpone }
+        Contract, Assign, Priority, Quiet, Timber, Talk, Production, Line, Room, Portal, Partition, Cover, PickFruit, Break, Contribute, Apologize, PaidHelp, Postpone, TownWork, Answer, Commute, Restock }
     public enum Phase { Waiting, Walking, Using }
     public enum Reply { Upcoming, Open, Promised, Refused, Kept, Broken }
 
@@ -86,6 +86,8 @@ namespace Socium
         public bool Covering => Tiles.Count>0;
         public int Units => Covering ? Rules.RoofCost(Tiles.Count) : Project ? 1 + (Remaining?.Count ?? 0) : 0;
         public int Partner, Noise, Draft, Source;
+        public Repair Repair;
+        public int Stage;
         public bool Apology;
         public long FirstNoise;
         public string Operation;
@@ -143,6 +145,29 @@ namespace Socium
     public class WorldState
     {
         public bool Training = true;
+        public District District;
+        public int Span => District==null?Rules.Size:Socium.District.Span;
+        public bool Inside(Cell c) => c.Floor==0 && (uint)c.X<Span && (uint)c.Z<Span;
+        public List<Air> Air=new List<Air>();
+        public int Pies;
+        public Person Assigned(Repair job)
+        {
+            foreach(var p in People) if(p.Doing?.Kind==Order.TownWork && p.Doing.Repair==job) return p;
+            return null;
+        }
+        int Held(int type)
+        {
+            if(District==null) return 0;
+            int total=0;
+            foreach(var p in People) if(p.Doing?.Kind==Order.TownWork)
+            {
+                if((uint)((int)p.Doing.Repair-1)>=Tasks.All.Length) continue;
+                var task=Tasks.Get(p.Doing.Repair);
+                total+=type==0?task.Boards:type==1?task.Fee:task.Parts;
+            }
+            return total;
+        }
+        public int Spares => (District?.Parts??0)-Held(2);
         public int Projects
         {
             get
@@ -152,8 +177,8 @@ namespace Socium
                 return count;
             }
         }
-        public int Funds => Balance - Rules.WallPrice*Projects;
-        public int AvailableWood => Planks - Projects - (Shop?.Reserved == true ? Workshop.Wood : 0);
+        public int Funds => Balance - Rules.WallPrice*Projects - Held(1);
+        public int AvailableWood => Planks - Projects - Held(0) - (Shop?.Reserved == true ? Workshop.Wood : 0);
         public Workshop Shop;
         public List<Cell> Cover = new List<Cell>();
         public long FruitAt;
@@ -182,7 +207,7 @@ namespace Socium
 
     public static class Rules
     {
-        public const int Format = 1, Content = 1, Protocol = 5, Size = 24, Steps = 13;
+        public const int Format = 1, Content = 1, Protocol = 6, Size = 24, Steps = 13;
         public static int RoofCost(int tiles) => (tiles+3)/4;
         public const int WallPrice = 1500, FoodPrice = 2300;
         public static readonly Cell Seat=new Cell(16,7), Orchard=new Cell(6,7);
@@ -208,7 +233,7 @@ namespace Socium
         }
         public static string Label(Order o) => o switch
         {
-            Order.Apologize => "Извиниться за шум", Order.PickFruit => "Сорвать и съесть", Order.Talk => "Поддержать", Order.Walk => "Идти", Order.Eat => "Съесть яблоко", Order.Sleep => "Поспать",
+            Order.TownWork => "Работа", Order.Commute => "В пути", Order.Apologize => "Извиниться за шум", Order.PickFruit => "Сорвать и съесть", Order.Talk => "Поддержать", Order.Walk => "Идти", Order.Eat => "Съесть яблоко", Order.Sleep => "Поспать",
             Order.Help => "Помочь с крышей", Order.Haul => "Взять доску", Order.Work => "Поставить стену", _ => "Отдых"
         };
     }

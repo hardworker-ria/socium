@@ -9,12 +9,26 @@ namespace Socium
         readonly HashSet<Edge> walls = new HashSet<Edge>();
         readonly HashSet<Cell> busy = new HashSet<Cell>();
         readonly List<Cell> open = new List<Cell>(128);
-        readonly int[] cost = new int[Rules.Size * Rules.Size];
-        readonly Cell[] parent = new Cell[Rules.Size * Rules.Size];
-        readonly int[] seen = new int[Rules.Size * Rules.Size];
+        readonly int[] cost;
+        readonly Cell[] parent;
+        readonly bool[] fixedCells;
+        readonly int[] seen;
         int generation;
         public long Searches { get; private set; }
-        public Map(WorldState w) { this.w = w; Rebuild(); }
+        public Map(WorldState w)
+        {
+            this.w=w;
+            int cells=w.Span*w.Span;
+            cost=new int[cells]; seen=new int[cells]; parent=new Cell[cells];
+            fixedCells=new bool[cells];
+            if(w.District!=null)
+            {
+                foreach(var b in District.Blocks)
+                    for(int i=-2;i<=2;++i) for(int j=0;j<4;++j) fixedCells[Index(b.Offset(i,j))]=true;
+                foreach(var c in new[]{District.Stove,new Cell(26,5),new Cell(20,11)}) fixedCells[Index(c)]=true;
+            }
+            Rebuild();
+        }
         public void Rebuild()
         {
             rooms=null;
@@ -39,7 +53,22 @@ namespace Socium
             return false;
         }
         Cell? previewBed, previewHead;
-        public bool Free(Cell c) => Rules.Inside(c) && c != (previewBed??w.Bed) && c != (previewHead??w.Head) && !Fixed(c) && (w.Shop==null || c!=Workshop.Bench);
+        Map preview;
+        Map Preview()
+        {
+            if(preview==null) preview=new Map(w);
+            else preview.Rebuild();
+            preview.previewBed=preview.previewHead=null;
+            return preview;
+        }
+        bool ConnectedDistrict(List<Cell> path)
+        {
+            if(w.District==null) return true;
+            foreach(var task in Tasks.All) if(!Path(Rules.Depot,task.Site,path)) return false;
+            foreach(var r in w.District.Neighbours) if(!Path(Rules.Depot,r.Home,path)) return false;
+            return true;
+        }
+        public bool Free(Cell c) => w.Inside(c) && !fixedCells[Index(c)] && c != (previewBed??w.Bed) && c != (previewHead??w.Head) && !Fixed(c) && (w.Shop==null || c!=Workshop.Bench);
         public Cell Use(Order kind, Cell at) => kind switch
         {
             Order.Eat => Rules.Table.Offset(0,-1),
@@ -52,7 +81,7 @@ namespace Socium
             kind != Order.Eat && kind != Order.Sleep ||
             !Closed(Edge.Between(Use(kind, default), kind == Order.Eat ? Rules.Table : w.Bed));
 
-        static int Index(Cell c) => c.X + c.Z * Rules.Size;
+        int Index(Cell c) => c.X + c.Z * w.Span;
         public bool Path(Cell start, Cell goal, List<Cell> reverse, bool avoidPeople = false)
         {
             Searches++;
@@ -96,7 +125,10 @@ namespace Socium
 
         public string BuildError(Edge e, bool remove, Person ownProject = null)
         {
-            if (!Rules.Inside(e.At) || !Rules.Inside(e.Other)) return "Граница участка";
+            if (!w.Inside(e.At) || !w.Inside(e.Other)) return "Граница участка";
+            if(w.District!=null && (!District.Shared(e.At) || !District.Shared(e.Other))) return "Это земля соседей";
+            if(w.District!=null && (District.InHall(e.At) || District.InHall(e.Other)))
+                return "Здесь общественный зал. Ремонт через меню станции";
             foreach (var p in w.People)
                 if (p != ownProject && p.Doing?.Project==true && p.Doing.Contains(e))
                     return remove ? null : "Здесь уже есть чертёж";
@@ -114,20 +146,24 @@ namespace Socium
         }
         public string BedError(Cell c,int facing=0)
         {
+            if(w.District!=null && (!District.Shared(c) || !District.Shared(Rules.Step(c,facing)))) return "Это земля соседей";
             if((uint)facing>3) return "Неверный поворот";
             var head=Rules.Step(c,facing);
             var side=Rules.Step(c,facing+3);
+            if(w.District!=null && (District.InHall(c)||District.InHall(head))) return "Это зал ожидания";
             foreach (var p in w.People) if (p.Doing?.Kind == Order.Sleep) return "Кровать занята";
             if(w.Shop!=null && (c==Workshop.Bench || head==Workshop.Bench || side==Workshop.Bench || c==Workshop.Station || head==Workshop.Station ||
                 w.Shop.Dropped && (c==w.Shop.Cargo || head==w.Shop.Cargo))) return "Мешает мастерская или груз";
-            if (!Rules.Inside(c) || !Rules.Inside(head) || !Rules.Inside(side) || Fixed(c) || Fixed(head) || Fixed(side)
+            if (!w.Inside(c) || !w.Inside(head) || !w.Inside(side) || Fixed(c) || Fixed(head) || Fixed(side) || fixedCells[Index(c)] || fixedCells[Index(head)] || fixedCells[Index(side)]
                 || Busy(c) || Busy(head) || Closed(Edge.Between(c,head)) || Closed(Edge.Between(c,side))
                 || c == Rules.Depot || head == Rules.Depot || c == Use(Order.Eat,default) || head == Use(Order.Eat,default) || c == Rules.Gate || head == Rules.Gate)
                 return "Для кровати и подхода нужно свободное место";
             if(w.Shop==null) return null;
             bool Obstructed(Edge door) => c==door.At || c==door.Other || head==door.At || head==door.Other;
             if(Obstructed(Rules.Door) || w.Doors.Exists(Obstructed)) return "Мешает открытию двери";
-            var planned=new Map(w) { previewBed=c,previewHead=head };
+            var planned=Preview();
+            planned.previewBed=c;
+            planned.previewHead=head;
             foreach(var who in w.People)
             {
                 var job=who.Doing;
@@ -143,6 +179,7 @@ namespace Socium
             bool Reach(Cell dest) => planned.Path(Rules.Depot,dest,path);
             if(!Reach(side) || !Reach(Workshop.Station) || !Reach(Rules.Gate) || !Reach(Use(Order.Eat,default))
                 || !Reach(Rules.Orchard)) return "Перекрыт подход к мебели или выход";
+            if(!planned.ConnectedDistrict(path)) return "Исчезнет проход к остановке или мастерской";
             foreach(var person in w.People) if(!Reach(person.Next)) return "Житель останется без прохода";
             return null;
         }

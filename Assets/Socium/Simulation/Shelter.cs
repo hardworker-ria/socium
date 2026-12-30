@@ -18,7 +18,7 @@ namespace Socium
             for(int i=0;i<rooms.Length;++i)
             {
                 if(rooms[i]!=rooms[Index(at)]) continue;
-                var cell=new Cell(i%Rules.Size,i/Rules.Size);
+                var cell=new Cell(i%w.Span,i/w.Span);
                 if(!MainHouse(cell) && !w.Cover.Contains(cell)) missing.Add(cell);
             }
             int cost=Rules.RoofCost(missing.Count);

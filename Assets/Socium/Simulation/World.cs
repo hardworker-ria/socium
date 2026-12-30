@@ -7,6 +7,7 @@ namespace Socium
     {
         public readonly WorldState State;
         public readonly Map Grid;
+        public readonly Climate Climate;
         readonly Queue<(Command command, int player, bool allowed)> pending = new Queue<(Command,int,bool)>();
         readonly Dictionary<string, Result> receipts = new Dictionary<string, Result>();
         readonly Dictionary<int,List<Cell>> routes = new Dictionary<int,List<Cell>>();
@@ -17,6 +18,7 @@ namespace Socium
         {
             State = state;
             Grid = new Map(state);
+            if(state.District!=null) Climate=new Climate(state,Grid);
             foreach (var p in state.People) routes.Add(p.Id,new List<Cell>());
             foreach (var result in state.Processed) receipts.Add(result.Id, result);
         }
@@ -52,6 +54,7 @@ namespace Socium
                 Replied?.Invoke(receipt);
             }
             Calendar();
+            if(State.District!=null) RouteTick();
             foreach (var p in State.People)
             {
                 if (p.Doing!=null || p.Stride!=0 || p.Queue.Count>0 || (p.Autonomous && p.DecideAt<=State.Tick) ||
@@ -63,7 +66,11 @@ namespace Socium
                 }
                 if (State.Tick % 600 == 0) p.Satiety = Math.Max(0, p.Satiety - 1);
                 if (State.Tick % 900 == 0) p.Energy = Math.Max(0, p.Energy - 1);
-                if (p.Doing == null && p.Stride == 0) Decide(p);
+                if (p.Doing == null && p.Stride == 0)
+                {
+                    if(p.Owner==1) Decide(p);
+                    else if(State.District!=null) Neighbour(p);
+                }
             }
             Dispatch();
             foreach (var p in State.People)
@@ -103,6 +110,9 @@ namespace Socium
             p.ChangedAt=State.Tick;
             switch (c.Kind)
             {
+                case Order.TownWork: return StartRepair(p,c);
+                case Order.Answer: return Respond(p,c);
+                case Order.Restock: return Restock(p,c);
                 case Order.PickFruit: return Harvest(p,false);
                 case Order.Contribute: return Contribute(p,c);
                 case Order.Contract:
@@ -206,7 +216,7 @@ namespace Socium
                 case Order.Walk:
                 case Order.Eat:
                 case Order.Sleep:
-                    if (!Rules.Inside(c.At)) return "За пределами участка";
+                    if (!State.Inside(c.At)) return "За пределами участка";
                     if (c.Append && (p.Doing != null || p.Queue.Count > 0))
                     {
                         if (p.Queue.Count >= 12) return "Очередь заполнена";
@@ -231,6 +241,7 @@ namespace Socium
         {
             State.MapVersion++;
             Grid.Rebuild();
+            Climate?.Rebuild(Grid);
             foreach (var path in routes.Values) path.Clear();
             Wake();
         }
@@ -281,6 +292,7 @@ namespace Socium
         void Release(Person p)
         {
             p.ChangedAt=State.Tick;
+            if(p.Doing?.Kind==Order.TownWork) Record(p,"Отвлеклись от работы. Резерв свободен.",p.Doing.Cause);
             if(p.Doing?.Kind==Order.Production) InterruptJob(p);
             if(p.Doing?.Kind==Order.Talk) CancelConversation(p);
             if (p.Doing?.Project==true)
@@ -304,6 +316,13 @@ namespace Socium
             p.DecideAt = State.Tick + 80;
             bool hungry = p.Satiety <= 30, sleepy = p.Energy <= 25;
             if (!hungry && !sleepy) { FreeTime(p); return; }
+            if(State.Pies>0 && hungry && State.Stock==0)
+            {
+                State.Pies--;
+                State.Stock=1;
+                State.AppleVersion++;
+                Record(p,"Беру пирожок из кладовой.");
+            }
             if(State.Shop!=null && hungry && State.Stock==0 && (!sleepy || p.Satiety<=p.Energy))
             {
                 string err=Harvest(p,true);
@@ -376,6 +395,8 @@ namespace Socium
             if (a.Kind == Order.Sleep) p.Facing = (1+State.BedDirection)&3;
             if(a.Kind==Order.PickFruit) p.Facing=1;
             if(a.Kind==Order.Break) p.Facing=a.Target==Rules.Seat?2:p.Skill==1?0:1;
+            if(a.Kind==Order.TownWork) { RepairTick(p); return; }
+            if(a.Kind==Order.Commute) { Arrive(p); return; }
             if(a.Kind==Order.Production) { ProductionTick(p); return; }
             if(a.Kind==Order.Talk) { ConversationTick(p); return; }
             if(a.Covering && a.Kind==Order.Work) a.Lease=State.Tick+1200;

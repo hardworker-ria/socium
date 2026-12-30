@@ -187,8 +187,9 @@ namespace Socium
         void Sell(Person courier)
         {
             var s=State.Shop;
-            int price=s.Revenue(State.Tick);
-            s.LastNet=s.Net(State.Tick);
+            int bonus=State.District?.Ad==true?5000:0;
+            int price=s.Revenue(State.Tick)+bonus;
+            s.LastNet=s.Net(State.Tick)+bonus;
             s.Porter=courier.Id;
             s.CustomerSpent+=price;
             State.Balance+=price;

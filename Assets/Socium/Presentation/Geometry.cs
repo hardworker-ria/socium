@@ -73,10 +73,10 @@ namespace Socium
             return new Vector3(Center.X,0,Center.Z) + Right*d.X +
                 Far*((Center.Y*MathF.Cos(Tilt)-d.Y)/MathF.Sin(Tilt));
         }
-        public void Constrain()
+        public void Constrain(int size=24)
         {
-            Center = Vector3.Clamp(Center,new Vector3(0,0,0),new Vector3(24,2,24));
-            Height = Math.Clamp(Height,2.4f,30f);
+            Center = Vector3.Clamp(Center,new Vector3(0,0,0),new Vector3(size,2,size));
+            Height = Math.Clamp(Height,2.4f,size>24?54f:30f);
         }
     }
 }

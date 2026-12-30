@@ -23,6 +23,9 @@ namespace Socium
         public Invitation Roof;
         public List<Edge> Walls, Doors;
         public Workshop Shop;
+        public District District;
+        public List<Air> Air;
+        public int Pies;
         public List<Cell> Cover;
         public long FruitAt;
         public List<Fact> Events;
@@ -35,8 +38,13 @@ namespace Socium
         {
             var f = new Frame { Protocol = Rules.Protocol, Content = Rules.Content, Player = player, Speed = speed,
                 From = since, Tick = w.Tick, MapVersion = w.MapVersion, Balance = w.Balance, Planks = w.Planks,
-                Stock = w.Stock, AppleVersion = w.AppleVersion, BedVersion = w.BedVersion, Roof = w.Roof, Shop=w.Shop, FruitAt=w.FruitAt,
+                Pies=w.Pies, Stock = w.Stock, AppleVersion = w.AppleVersion, BedVersion = w.BedVersion, Roof = w.Roof, Shop=w.Shop, FruitAt=w.FruitAt,
                 DoorBlocked = w.DoorBlocked, Training = w.Training, Bed = w.Bed, BedDirection=w.BedDirection, People = new List<Person>() };
+            if(w.District!=null)
+            {
+                if(since<0 || w.District.LastChange>since || w.Tick/30!=since/30) f.District=w.District;
+                if(since<0 || w.District.LastHeat>since || map!=w.MapVersion) { f.HasAir=true; f.Air=w.Air; }
+            }
             foreach (var p in w.People) if (p.ChangedAt>since) f.People.Add(p);
             if (map != w.MapVersion || since < 0) { f.HasMap=true; f.Walls=w.Walls; f.Doors=w.Doors; f.Cover=w.Cover; }
             f.Events = new List<Fact>();
@@ -57,6 +65,9 @@ namespace Socium
             }
             w.Roof = Roof;
             w.Shop = Shop;
+            if(District!=null || From<0) w.District=District;
+            if(HasAir || From<0) w.Air=Air??new List<Air>();
+            w.Pies=Pies;
             w.FruitAt=FruitAt;
             if(HasMap || From<0) w.Cover=Cover??new List<Cell>();
             if(HasMap || From<0) w.Doors=Doors??new List<Edge>();
@@ -74,7 +85,7 @@ namespace Socium
             w.Journal.AddRange(Events);
             w.Journal.RemoveAll(e => e.Tick < Tick - 86400);
         }
-        public bool HasMap;
+        public bool HasMap, HasAir;
     }
 
     public sealed class Host : IDisposable

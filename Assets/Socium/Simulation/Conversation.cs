@@ -14,7 +14,7 @@ namespace Socium
         string Talk(Person p,int other,bool apology=false)
         {
             var q=State.Find(other);
-            if(q==null || p==q || q.Owner!=1) return "Нужен собеседник";
+            if(q==null || p==q || q.Owner!=1 && State.District?.Rider(other)==null) return "Нужен собеседник";
             if((p.Doing!=null && p.Doing.Kind!=Order.Break) || (q.Doing!=null && q.Doing.Kind!=Order.Break)
                 || q.Stride>0 || p.Queue.Count+q.Queue.Count>0)
                 return "Поговорите, когда оба освободятся";
@@ -83,6 +83,14 @@ namespace Socium
                 Record(who,$"{by.FirstName} поддерживает меня. Доверие {bond.Value}. Темп работы +25 до {Rules.Time(who.InspiredUntil)}.",who.Doing.Cause);
                 who.Doing=null;
                 Release(who);
+            }
+            var rider=State.District?.Rider(q.Id);
+            if(rider!=null && q.Owner==2 && !rider.Served && !rider.Left && !State.District.Settled)
+            {
+                rider.Served=true;
+                rider.Support+=2;
+                State.District.LastChange=State.Tick;
+                Bulletin(q.FirstName+" обещает поддержать маршрут. Доверие +2.",q,a.Cause);
             }
             Cheered(p,q);
             Cheered(q,p);

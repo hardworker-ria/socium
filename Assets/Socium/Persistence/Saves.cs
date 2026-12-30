@@ -39,20 +39,22 @@ namespace Socium
             if (w == null || w.Format != Rules.Format || w.Content != Rules.Content)
                 throw new NotSupportedException("Другая версия мира. Выберите новый слот.");
             if (w.Stock < 0 || w.Stock > 1 || w.Balance < 0 || w.Seller < 0 || w.AvailableWood < 0 || w.Funds < 0 || w.Tick < 0 ||
-                w.Roof == null || w.Find(w.Roof.To) == null || w.People.Count == 0 || !Rules.Inside(w.Bed) ||
-                (uint)w.BedDirection>3 || !Rules.Inside(w.Head) || !Rules.Inside(w.BedSide)) throw new InvalidDataException("Повреждены данные двора");
+                w.Roof == null || w.Find(w.Roof.To) == null || w.People.Count == 0 || !w.Inside(w.Bed) ||
+                (uint)w.BedDirection>3 || !w.Inside(w.Head) || !w.Inside(w.BedSide)) throw new InvalidDataException("Повреждены данные двора");
             var edges = new HashSet<Edge>();
             foreach (var e in w.Walls)
-                if (!Rules.Inside(e.At) || !Rules.Inside(e.Other) || !edges.Add(e) || e.Equals(Rules.Door))
+                if (!w.Inside(e.At) || !w.Inside(e.Other) || !edges.Add(e) || e.Equals(Rules.Door))
                     throw new InvalidDataException("Некорректная стена");
             foreach(var e in w.Doors)
-                if(!Rules.Inside(e.At) || !Rules.Inside(e.Other) || !edges.Add(e) || e.Equals(Rules.Door))
+                if(!w.Inside(e.At) || !w.Inside(e.Other) || !edges.Add(e) || e.Equals(Rules.Door))
                     throw new InvalidDataException("Некорректная дверь");
             var roofTiles=new HashSet<Cell>();
             foreach(var cell in w.Cover)
-                if(!Rules.Inside(cell) || Map.MainHouse(cell) || !roofTiles.Add(cell))
+                if(!w.Inside(cell) || Map.MainHouse(cell) || !roofTiles.Add(cell))
                     throw new InvalidDataException("Неверная кровля");
             var grid = new Map(w);
+            if(!World.ValidDistrict(w,grid)) throw new InvalidDataException("Повреждены данные посёлка");
+            var repairs=new HashSet<Repair>();
             var shop=w.Shop;
             if(shop!=null && (!Enum.IsDefined(typeof(JobStep),shop.Step) || w.Find(shop.Lead)==null ||
                 shop.Active && !Guid.TryParseExact(shop.Operation,"N",out _) ||
@@ -73,6 +75,11 @@ namespace Socium
                 var a = p.Doing;
                 if((uint)p.Priority>2 || p.Wallet<0) throw new InvalidDataException("Неверные данные работника");
                 if (a == null) continue;
+                if(a.Kind==Order.TownWork && (w.District==null || (uint)((int)a.Repair-1)>=Tasks.All.Length ||
+                    !repairs.Add(a.Repair) || (uint)a.Stage>1 || !Guid.TryParseExact(a.Operation,"N",out _) ||
+                    a.Target!=(a.Stage==0?Rules.Depot:Tasks.Get(a.Repair).Site)) ||
+                    a.Kind==Order.Commute && (w.District?.Rider(p.Id)==null || p.Owner!=2))
+                    throw new InvalidDataException("Неверное поручение");
                 if(a.Kind==Order.Production && (shop==null || shop.Worker!=p.Id || shop.Destination!=a.Target) ||
                     a.Kind==Order.Talk && (w.Find(a.Partner)?.Doing?.Partner!=p.Id || a.Partner==p.Id))
                     throw new InvalidDataException("Потерян участник действия");
@@ -80,17 +87,17 @@ namespace Socium
                 {
                     if(!a.Project || a.Remaining.Count!=0) throw new InvalidDataException("Неверное задание кровельщика");
                     foreach(var cell in a.Tiles)
-                        if(!Rules.Inside(cell) || Map.MainHouse(cell) || !roofTiles.Add(cell))
+                        if(!w.Inside(cell) || Map.MainHouse(cell) || !roofTiles.Add(cell))
                             throw new InvalidDataException("Повторный заказ кровли");
                 }
                 else if(a.Project)
                 {
                     if(!edges.Add(a.Site)) throw new InvalidDataException("Два чертежа на одном ребре");
                     foreach(var e in a.Remaining)
-                        if(!Rules.Inside(e.At) || !Rules.Inside(e.Other) || !edges.Add(e)) throw new InvalidDataException("Повреждён чертёж");
+                        if(!w.Inside(e.At) || !w.Inside(e.Other) || !edges.Add(e)) throw new InvalidDataException("Повреждён чертёж");
                 }
-                if ((a.Project && (!Guid.TryParseExact(a.Operation,"N",out _) || !Rules.Inside(a.Site.At) || !a.Covering && !Rules.Inside(a.Site.Other)))
-                    || !Rules.Inside(a.Target) || a.Elapsed < 0 || a.Elapsed >= a.Duration ||
+                if ((a.Project && (!Guid.TryParseExact(a.Operation,"N",out _) || !w.Inside(a.Site.At) || !a.Covering && !w.Inside(a.Site.Other)))
+                    || !w.Inside(a.Target) || a.Elapsed < 0 || a.Elapsed >= a.Duration ||
                     ((a.Kind == Order.Eat || a.Kind == Order.Sleep || a.Kind==Order.PickFruit) && !taken.Add(a.Kind)) ||
                     (a.Kind == Order.Eat && w.Stock == 0)) throw new InvalidDataException("Ошибка резерва");
             }
