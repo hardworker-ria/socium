@@ -256,7 +256,7 @@ namespace Socium
             {
                 if(a.Phase==Phase.Walking) return State.Shop.Step switch {
                     JobStep.Supply=>"Несёт доски", JobStep.PickUp=>"Идёт за досками",
-                    JobStep.Load=>"Идёт за столом", JobStep.Deliver=>"Несёт стол", _=>"Идёт к верстаку" };
+                    JobStep.Load=>"Идёт за столом", JobStep.Deliver=>"Несёт стол", JobStep.Dismantle=>"Идёт разобрать стол", _=>"Идёт к верстаку" };
                 return State.Shop.Step==JobStep.Saw ?
                     State.Shop.Quiet && State.People.Exists(q=>q.Doing?.Kind==Order.Sleep)?"Ждёт тишины":"Собирает стол" : State.Shop.Task;
             }

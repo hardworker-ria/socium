@@ -109,7 +109,7 @@ namespace Socium
                         State.Shop.InHall=false;
                         State.Shop.Joiner=0;
                         State.Shop.Revision++;
-                        State.Planks+=2;
+                        State.Planks+=Workshop.ReclaimedWood;
                         message="Разобрали стол. Вернули две доски на склад.";
                         break;
                     case Repair.GridRepair:

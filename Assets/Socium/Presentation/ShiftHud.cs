@@ -28,31 +28,46 @@ namespace Socium
             var w=State;
             var shop=w.Shop;
             var worker=w.Find(shop.Worker);
-            bool late=shop.Active && w.Tick>shop.Due;
+            bool late=shop.Active && !shop.Scrapping && w.Tick>shop.Due;
             Panel(13,y,253,237);
-            ui.Label("СТОЛ  /  ЗАКАЗ "+(shop.Sold+1),26,y+12,13,Gold,true);
-            ui.Label(shop.Furnish?"−90 руб.":((shop.Active?shop.Revenue(w.Tick):shop.Price)/100+(w.District?.Ad==true?50:0))+" руб.",184,y+10,15,Ink,true);
+            ui.Label(shop.Scrapping?"СТОЛ  /  РАЗБОРКА":"СТОЛ  /  ЗАКАЗ "+(shop.Sold+1),26,y+12,13,Gold,true);
+            ui.Label(shop.Scrapping?"−60 руб.":shop.Furnish?"−90 руб.":((shop.Active?shop.Revenue(w.Tick):shop.Price)/100+(w.District?.Ad==true?50:0))+" руб.",184,y+10,15,Ink,true);
             if(!shop.Active)
             {
                 ui.Label("3 доски   ·   20 мин 50 сек",26,y+40,14,Ink);
-                ui.Wrap(shop.Sold==0?"Сборка 60 руб., доставка 30. Просрочка снизит цену на 40%.":$"Продано столов — {shop.Sold}. В кассу с прошлого +{shop.LastNet/100} руб.",26,y+65,222,13,Muted,3);
+                ui.Wrap(shop.Scrapped>0?$"Продано: {shop.Sold}. Разобрано: {shop.Scrapped}. Разборка вернула по две доски.":
+                    shop.Sold==0?"Сборка 60 руб., доставка 30. Просрочка снизит цену на 40%.":$"Продано столов — {shop.Sold}. В кассу с прошлого +{shop.LastNet/100} руб.",26,y+65,222,13,Muted,3);
             }
             else
             {
-                ui.Label(shop.Furnish?"В зал ожидания":"Срок сдачи",26,y+39,14,Ink,true);
-                if(!shop.Furnish) ui.Label(Rules.Time(shop.Due),196,y+39,14,late?Orange:Muted,true);
+                ui.Label(shop.Scrapping?"Разборка вместо продажи":shop.Furnish?"В зал ожидания":"Срок сдачи",26,y+39,14,Ink,true);
+                if(!shop.Furnish && !shop.Scrapping) ui.Label(Rules.Time(shop.Due),196,y+39,14,late?Orange:Muted,true);
                 ui.Label(worker==null?"Нужен свободный работник":worker.FirstName+"   /   "+Task(worker),26,y+66,13,Muted);
-                for(int i=1;i<=5;i++)
+                if(shop.Scrapping)
+                {
+                    ui.Rect(26,y+94,222,5,Mint);
+                    if(worker?.Doing!=null) ui.Rect(26,y+94,222f*worker.Doing.Elapsed/worker.Doing.Duration,5,Gold);
+                }
+                else for(int i=1;i<=5;i++)
                 {
                     float x=26+(i-1)*46;
                     ui.Rect(x,y+94,42,5,i<(int)shop.Step?Gold:Mint);
                     if(i==(int)shop.Step) ui.Rect(x,y+94,42*(.12f+.88f*(worker?.Doing!=null?(float)worker.Doing.Elapsed/worker.Doing.Duration:0)),5,Gold);
                 }
-                ui.Label(shop.Furnish?"Оплата при установке":late?"Срок истёк. Цена снижена.":"Осталось "+((shop.Due-w.Tick)/60)+" мин.    /    "+w.Find(shop.Lead).FirstName+" ведёт",26,y+104,12,late?Orange:Muted);
+                ui.Label(shop.Scrapping?"Резерв 60 р. / вернутся 2 доски":shop.Furnish?"Оплата при установке":late?"Срок истёк. Цена снижена.":"Осталось "+((shop.Due-w.Tick)/60)+" мин.    /    "+w.Find(shop.Lead).FirstName+" ведёт",26,y+104,12,late?Orange:Muted);
             }
             if(Button(shop.Active?"Назначить на этап":"Взять заказ",23,y+128,232,34,true))
                 Send(shop.Active?Order.Assign:Order.Contract);
-            if(Button(shop.Quiet?"Беречь сон   /   да":"Беречь сон   /   нет",23,y+167,232,29,shop.Quiet,13))
+            if(shop.CanDismantle)
+            {
+                bool canPay=w.Funds+shop.WagesHeld>=Workshop.AssemblyFee;
+                if(Button(canPay?"Разобрать   −60 р. / +2 дос.":"Разобрать: нужно 60 руб.",23,y+167,232,29,false,13))
+                {
+                    if(canPay) Send(Order.ScrapTable);
+                    else Tell("Нужно 60 руб. на оплату сборки");
+                }
+            }
+            else if(Button(shop.Quiet?"Беречь сон   /   да":"Беречь сон   /   нет",23,y+167,232,29,shop.Quiet,13))
                 Send(Order.Quiet,index:shop.Quiet?0:1);
             if(Button("Купить 6 досок   /   96 руб.",23,y+201,232,28,false,13)) Send(Order.Timber);
             return y+247;

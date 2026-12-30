@@ -193,6 +193,9 @@ internal static class Program
         Test("Дельта состояния исключает неизменившихся жителей",Regression.RoomDelta);
         Test("Выбор состава мышью и начало строительства",Regression.NewSession);
         Test("Мастерская, выплата, сохранение, повтор",Shift.Sale);
+        Test("Разборка готового стола: резерв, оплата, сохранение и конкуренция",TableDisposition.Bench);
+        Test("Разборка в пути: фактический груз, отказ при нехватке денег",TableDisposition.Carry);
+        Test("Выбор разборки из интерфейса мастерской",TableDisposition.Controls);
         Test("Прерывание, груз и просрочка",Shift.Halt);
         Test("Последствия шума, дверь и тихий режим",Shift.Insulation);
         Test("Контур комнаты, отмена и частичный расход",Shift.Plans);
@@ -265,7 +268,7 @@ internal static class Program
         Check(one.HasExited && two.HasExited && one.ExitCode == 0 && two.ExitCode == 0);
         Check(w.State.Processed.Count(x => x.Accepted) == 1 && w.State.Sequence == 4 && w.State.Stock == 0);
         using var late = new Client(h.Port);
-        using var wrong = new Client(h.Port,987);
+        using var wrong = new Client(h.Port,Rules.Protocol-1);
         for (int i=0;i<500 && (!late.Ready || wrong.Error == null);i++)
         {
             h.Pump(0);
@@ -274,7 +277,7 @@ internal static class Program
             Thread.Sleep(2);
         }
         Check(late.Ready && late.View.Tick == w.State.Tick && late.View.Stock == w.State.Stock &&
-            late.View.Walls.Count == w.State.Walls.Count && late.View.Journal.Count == w.State.Journal.Count && wrong.Error != null);
+            late.View.Walls.Count == w.State.Walls.Count && late.View.Journal.Count == w.State.Journal.Count && wrong.Error == "Версии игры не совпадают");
     }
 
     static void Bench()

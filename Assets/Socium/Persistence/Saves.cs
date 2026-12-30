@@ -59,8 +59,9 @@ namespace Socium
             if(shop!=null && (!Enum.IsDefined(typeof(JobStep),shop.Step) || w.Find(shop.Lead)==null ||
                 shop.Active && !Guid.TryParseExact(shop.Operation,"N",out _) ||
                 shop.Worker!=0 && (!shop.Active || w.Find(shop.Worker)?.Doing?.Kind!=Order.Production) ||
-                shop.Dropped && (!grid.Free(shop.Cargo) || shop.Step!=JobStep.PickUp && shop.Step!=JobStep.Load) ||
-                (shop.Step==JobStep.Deliver || shop.Step==JobStep.Load) && w.Find(shop.Builder)==null ||
+                shop.Dropped && (!grid.Free(shop.Cargo) || shop.Step!=JobStep.PickUp && shop.Step!=JobStep.Load && !shop.Scrapping) ||
+                (shop.Step==JobStep.Deliver || shop.Step==JobStep.Load || shop.Scrapping) && w.Find(shop.Builder)==null ||
+                shop.Scrapped<0 || shop.Scrapping && (shop.Furnish || shop.Resale) ||
                 shop.Progress<0 || shop.Progress>=42000 || shop.Step!=JobStep.Saw && shop.Progress!=0))
                 throw new InvalidDataException("Повреждён заказ");
             if(shop!=null && (shop.Furnish && (!shop.Active || shop.Resale || shop.InHall) ||

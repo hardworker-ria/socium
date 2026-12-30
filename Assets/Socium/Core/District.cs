@@ -127,7 +127,7 @@ namespace Socium
             new TaskSpec(Repair.GridRepair,"Чинить линию",new Cell(31,22),810,parts:1,skill:4),
             new TaskSpec(Repair.Insulate,"Утеплить дом",new Cell(13,11),620,3,skill:2),
             new TaskSpec(Repair.Radiator,"Перенести радиатор",new Cell(10,12),310,skill:4),
-            new TaskSpec(Repair.Reclaim,"Разобрать стол",Workshop.Serving,280,skill:0)
+            new TaskSpec(Repair.Reclaim,"Разобрать стол",Workshop.Serving,Workshop.DismantleWork,skill:0)
         };
         public static TaskSpec Get(Repair job) => All[(int)job-1];
     }
