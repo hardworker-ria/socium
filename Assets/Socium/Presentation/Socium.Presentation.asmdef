@@ -1,0 +1,12 @@
+{
+  "name": "Socium.Presentation",
+  "rootNamespace": "Socium",
+  "references": [
+    "Socium.Core",
+    "Socium.Simulation",
+    "Socium.Content",
+    "Socium.Persistence",
+    "Socium.Networking"
+  ],
+  "noEngineReferences": true
+}

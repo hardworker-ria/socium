@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <RuntimeIdentifiers>win-x64</RuntimeIdentifiers>
+    <OutputType Condition="'$(RuntimeIdentifier)' == 'win-x64'">WinExe</OutputType>
+    <AssemblyName>Socium.Yard</AssemblyName>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Socium.csproj"/>
+    <PackageReference Include="Raylib-cs" Version="7.0.2"/>
+    <None Include="../../Assets/Socium/Art/Resources/*" Exclude="../../Assets/Socium/Art/Resources/*.meta" Link="Data/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest"/>
+    <None Include="../../Docs/Licenses/*.txt" Link="Licenses/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest"/>
+    <None Include="*.glsl" CopyToOutputDirectory="PreserveNewest"/>
+  </ItemGroup>
+</Project>

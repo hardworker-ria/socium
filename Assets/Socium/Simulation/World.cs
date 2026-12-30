@@ -1,0 +1,335 @@
+using System;
+using System.Collections.Generic;
+
+namespace Socium
+{
+    public sealed partial class World
+    {
+        public readonly WorldState State;
+        public readonly Map Grid;
+        readonly Queue<(Command command, int player, bool allowed)> pending = new Queue<(Command,int,bool)>();
+        readonly Dictionary<string, Result> receipts = new Dictionary<string, Result>();
+        readonly Dictionary<int,List<Cell>> routes = new Dictionary<int,List<Cell>>();
+        readonly List<Cell> scratch = new List<Cell>();
+        public event Action<Result> Replied;
+        public int Pending => pending.Count;
+        public World(WorldState state)
+        {
+            State = state;
+            Grid = new Map(state);
+            foreach (var p in state.People) routes.Add(p.Id,new List<Cell>());
+            foreach (var result in state.Processed) receipts.Add(result.Id, result);
+        }
+
+        // Connection identity is never read from a command payload.
+        public void Submit(Command command, int player = 1, bool allowed = true)
+        {
+            if (command == null || !Guid.TryParseExact(command.Id, "N", out _))
+                throw new ArgumentException("Неверный ID команды");
+            pending.Enqueue((command, player, allowed));
+        }
+
+        public void Step()
+        {
+            State.Tick++;
+            int count = pending.Count;
+            for (int i = 0; i < count; i++)
+            {
+                var item = pending.Dequeue();
+                var ctx = new CommandContext(item.player, ++State.Sequence, State.Tick, item.allowed);
+                var cmd = item.command;
+                if (receipts.TryGetValue(cmd.Id, out var saved))
+                {
+                    Replied?.Invoke(new Result { Id = cmd.Id, Duplicate = true, Player = ctx.Player, Tick = ctx.Tick,
+                        Sequence = ctx.Sequence, Accepted = saved.Accepted, Reason = "Повтор. " + saved.Reason });
+                    continue;
+                }
+                string refusal = Apply(cmd, ctx);
+                var receipt = new Result { Id = cmd.Id, Player = ctx.Player, Tick = ctx.Tick, Actor = cmd.Actor,
+                    Sequence = ctx.Sequence, Accepted = refusal == null, Reason = refusal ?? "Принято" };
+                receipts.Add(cmd.Id, receipt);
+                State.Processed.Add(receipt);
+                Replied?.Invoke(receipt);
+            }
+            Calendar();
+            foreach (var p in State.People)
+            {
+                if (p.Doing!=null || p.Stride!=0 || p.Queue.Count>0 || (p.Autonomous && p.DecideAt<=State.Tick) ||
+                    State.Tick%600==0 || State.Tick%900==0) p.ChangedAt=State.Tick;
+                if (State.Tick % 600 == 0) p.Satiety = Math.Max(0, p.Satiety - 1);
+                if (State.Tick % 900 == 0) p.Energy = Math.Max(0, p.Energy - 1);
+                if (p.Doing == null && p.Stride == 0) Decide(p);
+            }
+            foreach (var p in State.People) Update(p);
+            while (State.Journal.Count > 0 && State.Journal[0].Tick < State.Tick - 86400)
+                State.Journal.RemoveAt(0);
+        }
+
+        long Record(Person p, string text, long cause = 0, int delta = 0, Cell at = default)
+        {
+            var f = new Fact { Id = ++State.LastEvent, Actor = p?.Id ?? 0, Tick = State.Tick,
+                At = p?.At ?? at, Cause = cause, Text = text, Change = delta };
+            State.Journal.Add(f);
+            if (p != null) { p.Thought = text; p.ChangedAt=State.Tick; }
+            return f.Id;
+        }
+
+        string Apply(Command c, CommandContext context)
+        {
+            if (!context.CanManage || context.Player < 1) return "Нет прав на этот участок";
+            var p = State.Find(c.Actor);
+            if (p == null || p.Owner != 1) return "Житель вам не подчиняется";
+            p.ChangedAt=State.Tick;
+            switch (c.Kind)
+            {
+                case Order.Plan:
+                    return Plan(p,c);
+                case Order.Build:
+                    if(!State.Training) return "В новом дворе нужны доставка и работа";
+                    goto case Order.Remove;
+                case Order.Remove:
+                    bool remove = c.Kind == Order.Remove;
+                    if (remove)
+                    {
+                        foreach(var worker in State.People)
+                            if (worker.Doing?.Project==true && worker.Doing.Site.Equals(c.Edge))
+                            {
+                                Release(worker);
+                                return null;
+                            }
+                    }
+                    string error = Grid.BuildError(c.Edge, remove);
+                    if (error != null) return error;
+                    if (c.Edge.Equals(Rules.Door)) State.DoorBlocked = !remove;
+                    else if (remove) State.Walls.Remove(c.Edge);
+                    else State.Walls.Add(c.Edge);
+                    if (!remove) Pay(c, Rules.WallPrice, "Стена");
+                    State.Planks += remove ? 1 : -1;
+                    ChangedMap();
+                    Record(null, remove ? "Проход открыт. Доска возвращена." :
+                        (State.DoorBlocked ? "Вход заколочен. Проверьте путь." : "Стена готова. Ушла одна доска."), at:c.At);
+                    return null;
+                case Order.MoveBed:
+                    if (c.Version != State.BedVersion) return "Кровать уже перенесли";
+                    string problem = Grid.BedError(c.At);
+                    if (problem != null) return problem;
+                    State.Bed = c.At;
+                    State.BedVersion++;
+                    ChangedMap();
+                    Record(null, "Кровать перенесена.", at:c.At);
+                    return null;
+                case Order.Buy:
+                    if (State.Stock > 0 || State.AppleVersion != c.Version) return "На столе уже есть еда или цена изменилась";
+                    if (State.Funds < p.FoodPrice) return "Недостаточно денег";
+                    Pay(c, p.FoodPrice, "Яблоко у соседа");
+                    State.Stock++;
+                    State.AppleVersion++;
+                    Record(null, $"Купили яблоко у Михаила за {p.FoodPrice/100} руб.", at:Rules.Table);
+                    Wake();
+                    return null;
+                case Order.Accept:
+                case Order.Decline:
+                    if (p.Id != State.Roof.To) return "У просьбы другой адресат";
+                    if (State.Roof.State != Reply.Open || c.Version != State.Roof.Version || State.Tick > State.Roof.Last)
+                        return "Ответ уже дан или окно закрыто. " + State.Roof.Outcome;
+                    ReplyToRoof(p, c.Kind == Order.Accept, false);
+                    return null;
+                case Order.Outfit:
+                    p.Outfit = 1 - p.Outfit;
+                    Record(p, p.Style == 0 ? "Сменил одежду." : "Сменила одежду.");
+                    return null;
+                case Order.Stop:
+                case Order.Resume:
+                    Release(p);
+                    p.Queue.Clear();
+                    p.Autonomous = c.Kind == Order.Resume;
+                    p.DecideAt = State.Tick;
+                    Record(p, p.Autonomous ? "Снова решаю сам." : "Жду вашего приказа.");
+                    return null;
+                case Order.Drop:
+                case Order.Promote:
+                    if ((uint)c.Index >= p.Queue.Count) return "Очередь уже изменилась";
+                    var task = p.Queue[c.Index];
+                    p.Queue.RemoveAt(c.Index);
+                    if (c.Kind == Order.Promote) p.Queue.Insert(0, task);
+                    return null;
+                case Order.Walk:
+                case Order.Eat:
+                case Order.Sleep:
+                    if (!Rules.Inside(c.At)) return "За пределами участка";
+                    if (c.Append && (p.Doing != null || p.Queue.Count > 0))
+                    {
+                        if (p.Queue.Count >= 12) return "Очередь заполнена";
+                        p.Queue.Add(c);
+                        return null;
+                    }
+                    string failure = Start(p, c, false);
+                    if (failure == null && !c.Append) p.Queue.Clear();
+                    return failure;
+                default: return "Недоступное действие";
+            }
+        }
+
+        void Pay(Command c, int amount, string why)
+        {
+            State.Balance -= amount;
+            State.Seller += amount;
+            State.Ledger.Add(new Transfer { Operation = c.Id, From = 1, To = 3, Tick = State.Tick, Cents = amount, Description = why });
+        }
+
+        void ChangedMap()
+        {
+            State.MapVersion++;
+            Grid.Rebuild();
+            foreach (var path in routes.Values) path.Clear();
+            Wake();
+        }
+        void Wake()
+        {
+            foreach (var p in State.People)
+                if (p.Doing?.Phase == Phase.Waiting || (p.Doing == null && p.Blocked))
+                {
+                    p.DecideAt = State.Tick;
+                    p.ChangedAt = State.Tick;
+                }
+        }
+
+        public Person Reserved(Order kind)
+        {
+            foreach (var p in State.People)
+                if (p.Doing?.Kind == kind && p.Doing.Lease >= State.Tick) return p;
+            return null;
+        }
+
+        string Start(Person p, Command c, bool automatic)
+        {
+            Order kind = c.Kind;
+            Cell goal = Grid.Use(kind,c.At);
+            if (kind == Order.Eat && (State.Stock == 0 || State.AppleVersion != c.Version)) return "Этого яблока уже нет";
+            if (kind == Order.Sleep && !automatic && State.BedVersion != c.Version) return "Кровать уже перенесли";
+            if (kind == Order.Eat || kind == Order.Sleep)
+            {
+                var holder = Reserved(kind);
+                if (holder != null && holder != p) return "Занято. Сейчас это нужно жителю " + holder.Name;
+            }
+            if (!Grid.Usable(kind) || !Grid.Path(p.Next, goal, scratch)) return "Нет прохода. Проверьте стены и дверь.";
+            if (kind == Order.Walk && Grid.Busy(goal) && goal != p.Next) return "Место занято";
+            Release(p);
+            var path = routes[p.Id];
+            path.AddRange(scratch);
+            string why = !automatic ? "Ваш приказ" : kind == Order.Help ? "Обещание Михаилу" :
+                kind == Order.Eat ? $"Голод, сытость {p.Satiety}/100" : $"Усталость, силы {p.Energy}/100";
+            var a = new Activity { Kind = kind, Target = goal, Phase = Phase.Walking, Why = why, Automatic = automatic,
+                Duration = kind == Order.Eat ? Yard.Apple.Duration : kind == Order.Sleep ? 400 : kind == Order.Help ? (p.Skill==2 ? 110 : 200) : 1,
+                Lease = State.Tick + 1200 };
+            p.Blocked = false;
+            p.Doing = a;
+            a.Cause = Record(p, why + " · " + Rules.Label(kind).ToLowerInvariant(), kind == Order.Help ? State.Roof.Cause : 0);
+            return null;
+        }
+
+        void Release(Person p)
+        {
+            if (p.Doing?.Project==true)
+                Record(p,"Чертёж отменён. Доска и деньги освобождены.",p.Doing.Cause);
+            routes[p.Id].Clear();
+            p.Doing = null;
+            p.DecideAt = State.Tick + 60;
+        }
+
+        void Decide(Person p)
+        {
+            if (p.Queue.Count > 0)
+            {
+                var next = p.Queue[0];
+                p.Queue.RemoveAt(0);
+                string problem = Start(p, next, false);
+                if (problem != null) Record(p, problem);
+                return;
+            }
+            if (!p.Autonomous || p.DecideAt > State.Tick) return;
+            p.DecideAt = State.Tick + 80;
+            bool hungry = p.Satiety <= 30, sleepy = p.Energy <= 25;
+            if (!hungry && !sleepy) return;
+            Order first = hungry && (!sleepy || p.Satiety <= p.Energy) ? Order.Eat : Order.Sleep;
+            string failure = Start(p, new Command { Kind = first, Version = State.AppleVersion }, true);
+            if (failure == null) return;
+            if (hungry && sleepy && Start(p,new Command { Kind = first == Order.Eat ? Order.Sleep : Order.Eat, Version = State.AppleVersion },true) == null) return;
+            p.Blocked = true;
+            if (p.Thought != failure) Record(p,failure);
+        }
+
+        void Update(Person p)
+        {
+            // Complete the current 1 m crossing even if a command was cancelled mid-stride.
+            if (p.Stride > 0)
+            {
+                if (++p.Stride < Rules.Steps) return;
+                Grid.Release(p.At);
+                p.At = p.Next;
+                p.Stride = 0;
+            }
+            var a = p.Doing;
+            if (a == null) return;
+            if (State.Tick > a.Lease)
+            {
+                Record(p,"Слишком долго нет пути. Освобождаю место.",a.Cause);
+                Release(p);
+                return;
+            }
+            if (a.Phase == Phase.Waiting && p.DecideAt > State.Tick) return;
+            if (!Grid.Usable(a.Kind)) { Wait(p,"Стена мешает воспользоваться предметом."); return; }
+            if (p.At != a.Target)
+            {
+                var path = routes[p.Id];
+                if (path.Count == 0 && !Grid.Path(p.At,a.Target,path)) { Wait(p,"Нет прохода. Уберите стену."); return; }
+                Cell next = path[path.Count-1];
+                if (Grid.Busy(next))
+                {
+                    if (!Grid.Path(p.At,a.Target,path,true)) { Wait(p,"Жду, пока освободится проход."); return; }
+                    next = path[path.Count-1];
+                }
+                path.RemoveAt(path.Count-1);
+                a.Phase = Phase.Walking;
+                a.Lease = State.Tick + 1200;
+                p.Next = next;
+                p.Facing = next.Z > p.Z ? 0 : next.X > p.X ? 1 : next.Z < p.At.Z ? 2 : 3;
+                p.Stride = 1;
+                Grid.Occupy(p);
+                return;
+            }
+            a.Phase = Phase.Using;
+            if (a.Kind == Order.Eat) p.Facing = 0;
+            if (a.Kind == Order.Sleep) p.Facing = 1;
+            if (++a.Elapsed < a.Duration) return;
+            if (a.Project) { AdvanceProject(p); return; }
+            if (a.Kind == Order.Eat)
+            {
+                int gain = Math.Min(100 - p.Satiety,Yard.Apple.Gain);
+                State.Stock--;
+                State.AppleVersion++;
+                p.Satiety += gain;
+                Record(p,$"Яблоко со стола. Сытость +{gain} · {a.Why}",a.Cause,gain);
+            }
+            else if (a.Kind == Order.Sleep)
+            {
+                bool sheltered=Grid.Sheltered(State.Bed);
+                int gain = Math.Min(100 - p.Energy,sheltered ? 68 : 40);
+                p.Comfort=Math.Clamp(p.Comfort+(sheltered ? 8 : -15),0,100);
+                p.Energy += gain;
+                Record(p,$"{(sheltered ? "Сон в доме" : "Сквозняк, комната открыта")}. Силы +{gain} · {a.Why}",a.Cause,gain);
+            }
+            else if (a.Kind == Order.Help) ResolveRoof(p,true);
+            else Record(p,"На месте. " + a.Why,a.Cause);
+            Release(p);
+        }
+
+        void Wait(Person p, string reason)
+        {
+            var a = p.Doing;
+            if (a.Phase != Phase.Waiting || p.Thought != reason) Record(p,reason,a.Cause);
+            a.Phase = Phase.Waiting;
+            p.DecideAt = State.Tick + 40;
+        }
+    }
+}

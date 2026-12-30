@@ -1,0 +1,110 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Security.Cryptography;
+using System.Text;
+using System.Xml;
+using System.Xml.Serialization;
+
+namespace Socium
+{
+    public static class Wire<T>
+    {
+        static readonly XmlSerializer Serializer = new XmlSerializer(typeof(T));
+        public static byte[] Encode(T value)
+        {
+            using var s = new MemoryStream();
+            Serializer.Serialize(s, value);
+            return s.ToArray();
+        }
+        public static T Decode(byte[] data)
+        {
+            using var s = new MemoryStream(data);
+            using var r = XmlReader.Create(s, new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit,
+                XmlResolver = null, MaxCharactersInDocument = 32 * 1024 * 1024 });
+            return (T)Serializer.Deserialize(r);
+        }
+    }
+
+    public static class Saves
+    {
+        static readonly byte[] Magic = Encoding.ASCII.GetBytes("SOCIUM01");
+        public static string Digest(byte[] bytes)
+        {
+            using var h = SHA256.Create();
+            return Convert.ToBase64String(h.ComputeHash(bytes));
+        }
+        public static void Validate(WorldState w)
+        {
+            if (w == null || w.Format != Rules.Format || w.Content != Rules.Content)
+                throw new NotSupportedException("Другая версия мира. Выберите новый слот.");
+            if (w.Stock < 0 || w.Stock > 1 || w.Balance < 0 || w.Seller < 0 || w.AvailableWood < 0 || w.Funds < 0 || w.Tick < 0 ||
+                w.Roof == null || w.Find(w.Roof.To) == null || w.People.Count == 0 || !Rules.Inside(w.Bed) ||
+                !Rules.Inside(w.Bed.Offset(0,1))) throw new InvalidDataException("Повреждены данные двора");
+            var edges = new HashSet<Edge>();
+            foreach (var e in w.Walls)
+                if (!Rules.Inside(e.At) || !Rules.Inside(e.Other) || !edges.Add(e) || e.Equals(Rules.Door))
+                    throw new InvalidDataException("Некорректная стена");
+            var grid = new Map(w);
+            var ids = new HashSet<int>();
+            var taken = new HashSet<Order>();
+            var cells = new HashSet<Cell>();
+            foreach (var p in w.People)
+            {
+                if (!ids.Add(p.Id) || !cells.Add(p.At) || !grid.Free(p.At) || !grid.Free(p.Next)
+                    || (uint)p.Stride >= Rules.Steps || (uint)p.Satiety > 100 || (uint)p.Energy > 100
+                    || (p.Stride == 0 ? p.Next != p.At : p.At.Distance(p.Next) != 1 || !cells.Add(p.Next) ||
+                        grid.Closed(Edge.Between(p.At,p.Next)))) throw new InvalidDataException("Повреждён житель");
+                var a = p.Doing;
+                if (a == null) continue;
+                if ((a.Project && (!Guid.TryParseExact(a.Operation,"N",out _) || !Rules.Inside(a.Site.At) || !Rules.Inside(a.Site.Other)))
+                    || !Rules.Inside(a.Target) || a.Elapsed < 0 || a.Elapsed >= a.Duration ||
+                    ((a.Kind == Order.Eat || a.Kind == Order.Sleep) && !taken.Add(a.Kind)) ||
+                    (a.Kind == Order.Eat && w.Stock == 0)) throw new InvalidDataException("Ошибка резерва");
+            }
+            var operations = new HashSet<string>();
+            foreach (var receipt in w.Processed)
+                if (!operations.Add(receipt.Id)) throw new InvalidDataException("Повтор команды");
+        }
+
+        public static WorldState Load(string path)
+        {
+            using var f = File.OpenRead(path);
+            using var r = new BinaryReader(f);
+            if (f.Length > 32*1024*1024 || f.Length < 50) throw new InvalidDataException("Некорректная длина файла");
+            foreach (var b in Magic) if (r.ReadByte() != b) throw new InvalidDataException("Это не сохранение SOCIUM");
+            int version = r.ReadInt32(), content = r.ReadInt32();
+            if (version != Rules.Format || content != Rules.Content) throw new NotSupportedException("Несовместимый слот");
+            string expected = r.ReadString();
+            byte[] data = r.ReadBytes((int)(f.Length - f.Position));
+            if (Digest(data) != expected) throw new InvalidDataException("Слот повреждён. Доступна резервная копия.");
+            var state = Wire<WorldState>.Decode(data);
+            Validate(state);
+            return state;
+        }
+
+        public static void Save(string path, WorldState state)
+        {
+            Validate(state);
+            Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path)));
+            bool replace = File.Exists(path);
+            if (replace) Load(path);
+            string temp = path + ".tmp";
+            byte[] data = Wire<WorldState>.Encode(state);
+            using (var f = File.Create(temp))
+            using (var writer = new BinaryWriter(f))
+            {
+                writer.Write(Magic);
+                writer.Write(Rules.Format);
+                writer.Write(Rules.Content);
+                writer.Write(Digest(data));
+                writer.Write(data);
+                writer.Flush();
+                f.Flush(true);
+            }
+            Load(temp);
+            if (replace) File.Replace(temp, path, path + ".bak");
+            else File.Move(temp,path);
+        }
+    }
+}

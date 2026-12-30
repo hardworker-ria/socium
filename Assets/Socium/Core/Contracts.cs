@@ -1,0 +1,172 @@
+using System;
+using System.Collections.Generic;
+
+namespace Socium
+{
+    public struct Cell : IEquatable<Cell>
+    {
+        public int X, Z, Floor;
+        public Cell(int x, int z, int floor = 0) { X = x; Z = z; Floor = floor; }
+        public bool Equals(Cell b) => X == b.X && Z == b.Z && Floor == b.Floor;
+        public override bool Equals(object b) => b is Cell c && Equals(c);
+        public override int GetHashCode() => (Floor * 397 ^ X) * 397 ^ Z;
+        public static bool operator ==(Cell a, Cell b) => a.Equals(b);
+        public static bool operator !=(Cell a, Cell b) => !a.Equals(b);
+        public int Distance(Cell b) => Math.Abs(X - b.X) + Math.Abs(Z - b.Z);
+        public Cell Offset(int dx, int dz) => new Cell(X + dx, Z + dz, Floor);
+        public override string ToString() => $"{X}, {Z}";
+    }
+
+    // West edge when vertical, south otherwise. Both directions share a key.
+    public struct Edge : IEquatable<Edge>
+    {
+        public Cell At;
+        public bool Vertical;
+        public Edge(Cell at, bool vertical = false) { At = at; Vertical = vertical; }
+        public Cell Other => Vertical ? At.Offset(-1, 0) : At.Offset(0, -1);
+        public static Edge Between(Cell a, Cell b) =>
+            new Edge(new Cell(Math.Max(a.X, b.X), Math.Max(a.Z, b.Z), a.Floor), a.X != b.X);
+        public bool Equals(Edge e) => At == e.At && Vertical == e.Vertical;
+        public override bool Equals(object b) => b is Edge e && Equals(e);
+        public override int GetHashCode() => At.GetHashCode() * 2 + (Vertical ? 1 : 0);
+    }
+
+    public enum Order { None, Walk, Eat, Sleep, Stop, Resume, Drop, Promote, Build, Remove, MoveBed, Accept, Decline, Outfit, Buy, Help, Plan, Haul, Work }
+    public enum Phase { Waiting, Walking, Using }
+    public enum Reply { Upcoming, Open, Promised, Refused, Kept, Broken }
+
+    public class Command
+    {
+        public string Id = Guid.NewGuid().ToString("N");
+        public Order Kind;
+        public int Actor, Version, Index;
+        public Cell At;
+        public bool Vertical, Append;
+        public Edge Edge => new Edge(At, Vertical);
+    }
+
+    public readonly struct CommandContext
+    {
+        public readonly int Player;
+        public readonly long Sequence, Tick;
+        public readonly bool CanManage;
+        public CommandContext(int player, long sequence, long tick, bool canManage)
+        { Player = player; Sequence = sequence; Tick = tick; CanManage = canManage; }
+    }
+
+    public class Result
+    {
+        public string Id, Reason;
+        public bool Accepted, Duplicate;
+        public long Tick, Sequence;
+        public int Player, Actor;
+    }
+
+    public class Fact
+    {
+        public long Id, Tick, Cause;
+        public int Actor, Change;
+        public Cell At;
+        public string Text;
+    }
+
+    public class Activity
+    {
+        public Order Kind;
+        public Cell Target;
+        public Phase Phase;
+        public int Elapsed, Duration;
+        public long Cause, Lease;
+        public string Why;
+        public bool Automatic;
+        public Edge Site;
+        public string Operation;
+        public bool Project => Kind==Order.Haul || Kind==Order.Work;
+    }
+
+    public class Person
+    {
+        public int Id, Owner = 1, Style, Outfit, Satiety, Energy, Comfort = 76, Social = 66;
+        public int Hair, Skill, Age, Empathy = 65;
+        public int FoodPrice => Skill==3 ? Rules.FoodPrice-500 : Rules.FoodPrice;
+        public string Name, Job, Thought;
+        public Cell At, Next;
+        public int Stride, Facing = 2;
+        public bool Autonomous = true, Blocked;
+        public long DecideAt, ChangedAt;
+        public Activity Doing;
+        public List<Command> Queue = new List<Command>();
+        public float X => At.X + .5f + (Next.X - At.X) * Stride / (float)Rules.Steps;
+        public float Z => At.Z + .5f + (Next.Z - At.Z) * Stride / (float)Rules.Steps;
+    }
+
+    public class Invitation
+    {
+        public int Id = 81, Version = 1, From = 3, To = 1, Trust = 45;
+        public long Opens = 180, Last = 900, Due = 1200, Until = 1800, Cause;
+        public Reply State;
+        public bool Scheduled, Automatic;
+        public string Outcome = "";
+    }
+
+    public class Transfer
+    {
+        public string Operation, Description;
+        public int From, To, Cents;
+        public long Tick;
+    }
+
+    public class WorldState
+    {
+        public bool Training = true;
+        public int Projects
+        {
+            get
+            {
+                int count=0;
+                foreach(var p in People) if(p.Doing?.Project==true) count++;
+                return count;
+            }
+        }
+        public int Funds => Balance - Rules.WallPrice*Projects;
+        public int AvailableWood => Planks - Projects;
+        public int Format = Rules.Format, Content = Rules.Content, Seed, MapVersion;
+        public uint MapRandom, PeopleRandom, DecisionRandom, ArtRandom;
+        public long Tick, Sequence, LastEvent;
+        public int Stock = 1, Planks = 12, Balance = 32000, Seller, AppleVersion, BedVersion;
+        public Cell Bed = new Cell(13, 13);
+        public bool DoorBlocked;
+        public Invitation Roof = new Invitation();
+        public List<Edge> Walls = new List<Edge>();
+        public List<Person> People = new List<Person>();
+        public List<Fact> Journal = new List<Fact>();
+        public List<Result> Processed = new List<Result>();
+        public List<Transfer> Ledger = new List<Transfer>();
+        public Person Find(int id)
+        {
+            foreach (var p in People) if (p.Id == id) return p;
+            return null;
+        }
+    }
+
+    public static class Rules
+    {
+        public const int Format = 1, Content = 1, Protocol = 2, Size = 24, Steps = 13;
+        public const int WallPrice = 1500, FoodPrice = 2300;
+        public static readonly Cell Depot = new Cell(12,8);
+        public static readonly Cell Table = new Cell(10, 13), Gate = new Cell(15, 5);
+        public static readonly Edge Door = new Edge(new Cell(11, 11));
+        public static readonly Cell[] Directions = { new Cell(0,1), new Cell(1,0), new Cell(0,-1), new Cell(-1,0) };
+        public static bool Inside(Cell c) => c.Floor == 0 && (uint)c.X < Size && (uint)c.Z < Size;
+        public static string Time(long tick)
+        {
+            long seconds = tick + 8 * 3600;
+            return $"{seconds / 3600 % 24:00}:{seconds / 60 % 60:00}";
+        }
+        public static string Label(Order o) => o switch
+        {
+            Order.Walk => "Идти", Order.Eat => "Съесть яблоко", Order.Sleep => "Поспать",
+            Order.Help => "Помочь с крышей", Order.Haul => "Взять доску", Order.Work => "Поставить стену", _ => "Отдых"
+        };
+    }
+}

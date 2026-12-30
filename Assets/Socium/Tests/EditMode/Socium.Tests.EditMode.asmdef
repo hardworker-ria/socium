@@ -1,0 +1,21 @@
+{
+  "name": "Socium.Tests.EditMode",
+  "rootNamespace": "Socium",
+  "references": [
+    "Socium.Core",
+    "Socium.Content",
+    "Socium.Simulation",
+    "Socium.Persistence",
+    "Socium.Presentation"
+  ],
+  "includePlatforms": [
+    "Editor"
+  ],
+  "optionalUnityReferences": [
+    "TestAssemblies"
+  ],
+  "autoReferenced": false,
+  "defineConstraints": [
+    "UNITY_INCLUDE_TESTS"
+  ]
+}

@@ -1,0 +1,8 @@
+{
+  "name": "Socium.Content",
+  "rootNamespace": "Socium",
+  "references": [
+    "Socium.Core"
+  ],
+  "noEngineReferences": true
+}

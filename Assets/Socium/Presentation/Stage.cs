@@ -1,0 +1,229 @@
+using System;
+using System.Collections.Generic;
+using System.Numerics;
+using M = System.Numerics.Matrix4x4;
+using V = System.Numerics.Vector3;
+
+namespace Socium
+{
+    public sealed class Stage
+    {
+        public readonly List<Part> Parts = new List<Part>(420);
+        public readonly List<Vector4> Shadows = new List<Vector4>();
+        readonly List<Part> garden = new List<Part>();
+        readonly Dictionary<int,Pose> poses = new Dictionary<int,Pose>();
+        const float HalfPi = MathF.PI/2;
+        float door;
+        class Pose
+        {
+            public float Angle = MathF.PI, X, Z, Cycle, Walking, Lying, Emotion;
+            public bool Fresh = true;
+        }
+
+        static M T(float x,float y,float z) => M.CreateTranslation(x,y,z);
+        static M X(float angle) => M.CreateRotationX(angle);
+        static M Y(float angle) => M.CreateRotationY(angle);
+        static M Z(float angle) => M.CreateRotationZ(angle);
+        void Put(string name,M m) => Parts.Add(new Part(name,m));
+        void Put(string name,float x,float y,float z,float yaw=0) => Put(name,Y(yaw)*T(x,y,z));
+        void Shade(float x,float z,float radius,float strength=.35f) => Shadows.Add(new Vector4(x,z,radius,strength));
+        public Stage()
+        {
+            Put("Ground",0,0,0);
+            Put("Floor",11.5f,0,13.5f);
+            Put("Rug",11.71f,0,13.1f);
+            Put("Fridge",8.5f,.04f,15.5f);
+            Put("Lamp",14.5f,.04f,15.5f);
+            Put("Table",10.5f,.04f,13.5f);
+            Put("Plate",10.5f,.838f,13.31f);
+            Put("Chair",9.5f,.04f,13.5f,-HalfPi);
+            Put("Bench",17,.01f,8.5f,.05f);
+            Put("Post",15.5f,.01f,4.85f);
+            Put("Stack",12.5f,0,7.5f);
+            for (int i=0; i<12; ++i)
+            {
+                Put("Fence",1+2*i,0,23.91f);
+                Put("Fence",.11f,0,1+2*i,HalfPi);
+                Put("Fence",23.89f,0,1+2*i,-HalfPi);
+                if (i!=5 && i!=6) Put("Fence",1+2*i,0,.11f);
+            }
+            foreach (var t in new[] { (5.5f,12.5f,1f),(17.5f,12.5f,1.14f),(6.5f,16.5f,1.1f),(19.5f,16.5f,.88f),(7.5f,7.5f,.74f) })
+                Put("Tree",M.CreateScale(t.Item3)*Y(t.Item1)*T(t.Item1,0,t.Item2));
+            var random = new Random(139);
+            float R() => (float)random.NextDouble();
+            for (int i=0;i<34;i++)
+            {
+                float x=.8f+R()*22.4f;
+                Put("Bush", M.CreateScale(.81f+.54f*R())*T(x,0,18+R()*4.7f));
+            }
+            foreach (var t in new[] { (7.4f,11.4f),(6.8f,11.2f),(15.6f,11.56f),(16.12f,11.74f),(17.95f,9f),(6.8f,7.56f),(8.2f,7.29f),(18.13f,12.04f) })
+                Put("Bush",M.CreateScale(.75f+.33f*R())*Y(R()*3)*T(t.Item1,0,t.Item2));
+            for (int i=0; i<128; ++i)
+            {
+                float x=2+R()*20, z=2+R()*16;
+                if (x>7.5f && x<15.5f && z>10.51f && z<16.45f || x>10.16f && x<12.86f && z<11 || z>4.5f && z<6.45f && x>=12 && x<16) continue;
+                Put("Patch",M.CreateScale(.73f+.58f*R())*Y(R()*5)*T(x,0,z));
+            }
+            for (int j=0;j<10;j++)
+                foreach (float x in new[] { 10.1f, 12.9f }) Put("Patch",M.CreateScale(.76f)*T(x,0,j+.4f));
+            garden.AddRange(Parts);
+            Parts.Clear();
+        }
+
+        public void Build(Game game, float dt)
+        {
+            var w = game.State;
+            var eye = game.Camera.Eye-game.Camera.Center;
+            Parts.Clear();
+            Shadows.Clear();
+            foreach (var part in garden)
+            {
+                var m = part.Matrix;
+                if (part.Name=="Tree")
+                {
+                    float scale=m.M22;
+                    float visibility=1;
+                    var crown=new V(m.M41,2.88f*scale,m.M43);
+                    foreach(var person in w.People)
+                    {
+                        var relative=crown-new V(person.X,1.12f,person.Z);
+                        if(V.Dot(relative,eye)<=0) continue;
+                        float dx=V.Dot(relative,game.Camera.Right);
+                        float dy=V.Dot(relative,game.Camera.Up);
+                        float distance=MathF.Sqrt(dx*dx+dy*dy);
+                        visibility=Math.Min(visibility,Ease((distance-1.6f*scale)/1.21f));
+                    }
+                    // Shorten foliage along a blocked sight line. The trunk cell remains occupied.
+                    if (visibility<1) m=M.CreateScale(1,.19f+.81f*visibility,1)*m;
+                }
+                Put(part.Name,m);
+                if (part.Name == "Tree" || part.Name == "Bush") Shade(m.M41,m.M43,part.Name == "Tree"? 1.65f : .91f);
+                else if (part.Name == "Table" || part.Name == "Bench" || part.Name == "Fridge" || part.Name == "Chair")
+                    Shade(m.M41,m.M43,.86f);
+            }
+            foreach (var e in w.Walls)
+            {
+                int x=e.At.X, z=e.At.Z;
+                bool side = e.Vertical;
+                bool house = side ? (x==8 || x==15) && z>=11 && z<16 : (z==11 || z==16) && x>=8 && x<15;
+                bool cut = house && !game.Roof && (side ? (x==15 ? eye.X>0 : eye.X<0) : (z==11 ? eye.Z<0 : eye.Z>0));
+                bool window = house && (side ? z==13 : x==9 || x==13);
+                float wx = x+(side?0:.5f), wz = z+(side?.5f:0);
+                Put(cut?"Low":window?"Window":"Wall",wx,0,wz,side?HalfPi:0);
+                if(!cut && house && !side && z==16 && x==11) Put("Picture",wx,1.51f,15.866f);
+                if(!cut && house && side && x==8 && z==12) Put("Shelf",8.231f,1.42f,12.154f,HalfPi);
+                if(!cut && window && !side && z==11) Put("FlowerBox",wx,.638f,10.742f);
+                Shade(wx,wz,.89f,.21f);
+            }
+            bool near = false, picked = false, insideDoor = false;
+            foreach (var p in w.People)
+            {
+                if (eye.Z<0 && !game.Roof && p.Z>11.87f && p.Z<14 && MathF.Abs(p.X-11.5f+(p.Z-11)*eye.X/-eye.Z)<1.07f)
+                    insideDoor=true;
+                if (Math.Abs(p.X-11.5f)<.86f && Math.Abs(p.Z-11)<1.17f) near=true;
+                if (p.Doing?.Kind==Order.Eat && p.Doing.Phase==Phase.Using && p.Doing.Elapsed>=18) picked=true;
+            }
+            door += ((near && !w.DoorBlocked ? 1 : 0)-door)*Math.Min(1,dt*11);
+            if (w.DoorBlocked) Put("Wall",11.5f,0,11);
+            else if (!insideDoor || near)
+            {
+                Put("DoorFrame",11.5f,0,11);
+                Put("Door",11.082f,.025f,11,-door*1.65f);
+            }
+            if (game.Roof) Put("Roof",11.5f,0,13.5f);
+            if (w.Stock>0 && !picked) Put("Apple",10.5f,.868f,13.31f);
+            Put("Bed",w.Bed.X+.5f,.04f,w.Bed.Z+1);
+            Shade(w.Bed.X+.5f,w.Bed.Z+.6f,.87f);
+            Shade(w.Bed.X+.5f,w.Bed.Z+1.4f,.87f);
+            foreach (var p in w.People)
+            {
+                Actor(p,game,dt);
+                if (p.Doing?.Project!=true) continue;
+                var site=p.Doing.Site;
+                Put("Ghost",site.At.X+(site.Vertical?0:.5f),.044f,site.At.Z+(site.Vertical?.5f:0),site.Vertical?HalfPi:0);
+            }
+            if (game.Tool == Order.Build || game.Tool == Order.Remove)
+            {
+                var e = game.HoverEdge;
+                Put(game.PreviewError==null?"Ghost":"Blocked",e.At.X+(e.Vertical?0:.5f),.044f,e.At.Z+(e.Vertical?.5f:0),e.Vertical?HalfPi:0);
+            }
+            if (game.Tool==Order.MoveBed)
+                Put(game.PreviewError==null?"Target":"Deny",game.Hover.X+.5f,.09f,game.Hover.Z+.5f);
+            var active = game.Selected?.Doing;
+            if (active!=null && active.Phase!=Phase.Using) Put("Target",active.Target.X+.5f,.091f,active.Target.Z+.5f);
+        }
+
+        static float Blend(float a,float b,float t) => a+(b-a)*t;
+        static float Ease(float a) { a = Math.Clamp(a,0,1); return a*a*(3-2*a); }
+        void Actor(Person p, Game game, float dt)
+        {
+            if (!poses.TryGetValue(p.Id,out var v)) poses.Add(p.Id,v=new Pose());
+            var a=p.Doing;
+            bool use=a?.Phase==Phase.Using;
+            bool eating=use && a.Kind==Order.Eat;
+            float t=game.AnimationTime;
+            int style=p.Style, outfit=p.Outfit;
+            float speed=Math.Max(1,game.Speed);
+            float k=v.Fresh ? 1 : 1-MathF.Exp(-dt*17*speed);
+            float facing=p.Facing*HalfPi;
+            v.Angle+=MathF.Atan2(MathF.Sin(facing-v.Angle),MathF.Cos(facing-v.Angle))*k;
+            if (v.Fresh || MathF.Abs(v.X-p.X)>2 || MathF.Abs(v.Z-p.Z)>2) { v.X=p.X; v.Z=p.Z; }
+            float dx=p.X-v.X, dz=p.Z-v.Z;
+            v.X+=dx*k; v.Z+=dz*k;
+            v.Cycle+=MathF.Sqrt(dx*dx+dz*dz)*k*(style==0?5.86f:6.48f);
+            v.Walking=Blend(v.Walking,p.Stride>0?1:0,k);
+            v.Lying=Blend(v.Lying,use && a.Kind==Order.Sleep?Ease(a.Elapsed/23f)*Ease((a.Duration-a.Elapsed)/24f):0,k);
+            v.Fresh=false;
+            var bed=game.State.Bed;
+            float floor=(p.X>=8 && p.X<15 && p.Z>=11 && p.Z<16 || p.X>=10.5f && p.X<12.5f) ? .054f:0;
+            float x=Blend(v.X,bed.X+.5f,v.Lying), z=Blend(v.Z,bed.Z+.1f,v.Lying);
+            float stride=MathF.Sin(v.Cycle)*v.Walking;
+            float breathe=.007f*MathF.Sin(t*2.83f+p.Id);
+            float bob=.039f*MathF.Abs(stride);
+            var anchor = T(0,bob,0)*X(-v.Lying*HalfPi)*Y(Blend(v.Angle,MathF.PI,v.Lying))*T(x,floor+v.Lying*.788f,z);
+            var hips=T(0,.761f,0)*anchor;
+            var torso=Z(.028f*stride)*X(.06f*v.Walking+.1f*(eating?1:0))*T(0,breathe,0)*hips;
+            var head=X((p.Energy<25?.147f:.028f)+.034f*MathF.Sin(t*2))*Y(.11f*MathF.Sin(t*.9f+p.Id))*T(0,.669f,0)*torso;
+            Shade(x,z,.49f,.43f);
+            if (game.PersonId==p.Id) Put("Mark",x,.094f,z);
+            Put("Chest"+outfit,M.CreateScale(style==0?1.06f:.96f,1,1)*torso);
+            Put("Neck",T(0,.358f,0)*torso);
+            Put("Head"+style,head);
+            Put("Hair"+(game.HairOverride<0?p.Hair:game.HairOverride),head);
+            if (style==1) Put("Specs",head);
+            int mood=game.Emotion>=0?game.Emotion:a?.Phase==Phase.Waiting?2:p.Energy<25||v.Lying>.5f?3:eating||p.Satiety>50?1:0;
+            float blink=1-Ease((MathF.Cos(t*1.42f+p.Id*2.3f)-.989f)*96);
+            if (mood==3) blink*=.48f;
+            if (v.Lying>.5f) blink=0;
+            v.Emotion=Blend(v.Emotion,mood==2?.38f:mood==3?-.24f:.06f,k);
+            Put("Mouth"+mood,head);
+            float bite=eating ? Ease(a.Elapsed/18f) : 0;
+            float lift=eating ? Ease((a.Elapsed-18)/13f)*Ease((a.Duration-a.Elapsed)/10f) : 0;
+            for (int i=-1;i<=1;i+=2)
+            {
+                Put("Eye"+style,M.CreateScale(1,.08f+.92f*blink,1)*Y(i*.28f)*T(i*.093f,-.024f,.189f)*head);
+                Put("Brow"+style,Z(i*v.Emotion)*Y(i*.29f)*T(i*.097f,.058f,.185f)*head);
+                float s=stride*i;
+                float raise=MathF.Max(0,MathF.Cos(v.Cycle)*i)*v.Walking;
+                float thighAngle=-.45f*s-.35f*raise, knee=.72f*raise;
+                var thigh=X(thighAngle)*T(i*.098f,0,0)*hips;
+                var shin=X(knee)*T(0,-.331f,0)*thigh;
+                Put("Thigh"+outfit,thigh);
+                Put("Shin"+outfit,shin);
+                Put("Boot",X(-thighAngle-knee)*T(0,-.43f,0)*shin);
+                bool building=a?.Kind==Order.Work;
+                float reach=building ? (i>0 && use ? .64f+.31f*MathF.Sin(t*10):.32f) : i==1 ? bite:0;
+                float swing=.421f*s-.11f-.94f*reach-.27f*lift;
+                var arm=X(swing)*Z(i*(.124f+.03f*v.Walking))*T(i*(style==0?.224f:.196f),.337f,0)*torso;
+                var forearm=X(-.165f-.61f*reach-1.11f*lift)*Z(-i*.65f*reach)*T(0,-.241f,0)*arm;
+                var hand=T(0,-.231f,0)*forearm;
+                Put("Upper"+outfit,arm);
+                Put("Sleeve"+outfit,forearm);
+                Put(i>0?"RightHand":"Hand",hand);
+                if (i==1 && building && !use) Put("Plank",X(-.42f)*T(.06f,-.05f,.04f)*hand);
+                if (i==1 && eating && a.Elapsed>=18)
+                    Put("Apple",M.CreateScale(1-.48f*lift)*T(-.061f,-.096f,.01f)*hand);
+            }
+        }
+    }
+}

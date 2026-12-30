@@ -1,0 +1,14 @@
+{
+  "name": "Socium.Editor",
+  "rootNamespace": "Socium",
+  "references": [
+    "Socium.Unity",
+    "Socium.Presentation",
+    "Socium.Core",
+    "Unity.RenderPipelines.Universal.Runtime",
+    "Unity.RenderPipelines.Core.Runtime"
+  ],
+  "includePlatforms": [
+    "Editor"
+  ]
+}

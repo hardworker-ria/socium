@@ -1,0 +1,17 @@
+{
+  "name": "Socium.Tests.PlayMode",
+  "rootNamespace": "Socium",
+  "references": [
+    "Socium.Unity",
+    "Socium.Presentation",
+    "Socium.Core",
+    "Socium.Simulation"
+  ],
+  "optionalUnityReferences": [
+    "TestAssemblies"
+  ],
+  "autoReferenced": false,
+  "defineConstraints": [
+    "UNITY_INCLUDE_TESTS"
+  ]
+}

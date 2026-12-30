@@ -1,0 +1,4 @@
+<linker>
+  <assembly fullname="Socium.Core" preserve="all"/>
+  <assembly fullname="Socium.Networking" preserve="all"/>
+</linker>

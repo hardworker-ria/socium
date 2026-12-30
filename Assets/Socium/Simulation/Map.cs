@@ -1,0 +1,120 @@
+using System.Collections.Generic;
+
+namespace Socium
+{
+    // One scratch buffer per simulation, deterministic tie break by insertion order.
+    public sealed partial class Map
+    {
+        readonly WorldState w;
+        readonly HashSet<Edge> walls = new HashSet<Edge>();
+        readonly HashSet<Cell> busy = new HashSet<Cell>();
+        readonly List<Cell> open = new List<Cell>(128);
+        readonly int[] cost = new int[Rules.Size * Rules.Size];
+        readonly Cell[] parent = new Cell[Rules.Size * Rules.Size];
+        readonly int[] seen = new int[Rules.Size * Rules.Size];
+        int generation;
+        public long Searches { get; private set; }
+        public Map(WorldState w) { this.w = w; Rebuild(); }
+        public void Rebuild()
+        {
+            rooms=null;
+            walls.Clear();
+            foreach (var e in w.Walls) walls.Add(e);
+            if (w.DoorBlocked) walls.Add(Rules.Door);
+            busy.Clear();
+            foreach (var p in w.People) Occupy(p);
+        }
+        public void Occupy(Person p) { busy.Add(p.At); busy.Add(p.Next); }
+        public void Release(Cell c) => busy.Remove(c);
+        public bool Busy(Cell c) => busy.Contains(c);
+        public bool Closed(Edge e) => walls.Contains(e);
+        public static readonly Cell[] Obstacles = {
+            new Cell(8,15), new Cell(9,13), new Cell(14,15), new Cell(5,12), new Cell(17,12),
+            new Cell(7,7), new Cell(16,8), new Cell(17,8), new Cell(6,16), new Cell(19,16), new Cell(12,7)
+        };
+        public static bool Fixed(Cell c)
+        {
+            if (c == Rules.Table) return true;
+            foreach (var o in Obstacles) if (o == c) return true;
+            return false;
+        }
+        public bool Free(Cell c) => Rules.Inside(c) && c != w.Bed && c != w.Bed.Offset(0,1) && !Fixed(c);
+        public Cell Use(Order kind, Cell at) => kind switch
+        {
+            Order.Eat => Rules.Table.Offset(0,-1),
+            Order.Sleep => w.Bed.Offset(-1,0),
+            Order.Help => Rules.Gate, _ => at
+        };
+        public bool Usable(Order kind) =>
+            kind != Order.Eat && kind != Order.Sleep ||
+            !Closed(Edge.Between(Use(kind, default), kind == Order.Eat ? Rules.Table : w.Bed));
+
+        static int Index(Cell c) => c.X + c.Z * Rules.Size;
+        public bool Path(Cell start, Cell goal, List<Cell> reverse, bool avoidPeople = false)
+        {
+            Searches++;
+            reverse.Clear();
+            if (!Free(goal) || !Free(start)) return false;
+            if (start == goal) return true;
+            generation++;
+            open.Clear();
+            open.Add(start);
+            seen[Index(start)] = generation;
+            cost[Index(start)] = 0;
+            while (open.Count != 0)
+            {
+                int best = 0, score = int.MaxValue;
+                for (int i = 0; i < open.Count; ++i)
+                {
+                    int f = cost[Index(open[i])] + open[i].Distance(goal);
+                    if (f < score) { best = i; score = f; }
+                }
+                Cell c = open[best];
+                open.RemoveAt(best);
+                if (c == goal)
+                {
+                    for (; c != start; c = parent[Index(c)]) reverse.Add(c);
+                    return true;
+                }
+                int g = cost[Index(c)] + 1;
+                foreach (var dir in Rules.Directions)
+                {
+                    Cell n = c.Offset(dir.X, dir.Z);
+                    if (!Free(n) || Closed(Edge.Between(c,n)) || (avoidPeople && Busy(n))) continue;
+                    int j = Index(n);
+                    if (seen[j] != generation) { seen[j] = generation; open.Add(n); }
+                    else if (g >= cost[j]) continue;
+                    cost[j] = g;
+                    parent[j] = c;
+                }
+            }
+            return false;
+        }
+
+        public string BuildError(Edge e, bool remove, Person ownProject = null)
+        {
+            if (!Rules.Inside(e.At) || !Rules.Inside(e.Other)) return "Граница участка";
+            foreach (var p in w.People)
+                if (p != ownProject && p.Doing?.Project==true && p.Doing.Site.Equals(e))
+                    return remove ? null : "Здесь уже есть чертёж";
+            if (remove) return Closed(e) ? null : "Здесь нет стены";
+            if (Closed(e)) return "Стена уже стоит";
+            if (ownProject == null && (w.AvailableWood < 1 || w.Funds < Rules.WallPrice)) return "Не хватает досок или денег";
+            if (e.Equals(Edge.Between(w.Bed, w.Bed.Offset(0,1)))) return "Мешает кровать";
+            foreach (var p in w.People)
+                if (p.Stride > 0 && Edge.Between(p.At,p.Next).Equals(e)) return "Здесь проходит человек";
+            return null;
+        }
+        public string BedError(Cell c)
+        {
+            var head = c.Offset(0,1);
+            var side = c.Offset(-1,0);
+            foreach (var p in w.People) if (p.Doing?.Kind == Order.Sleep) return "Кровать занята";
+            if (!Rules.Inside(c) || !Rules.Inside(head) || !Rules.Inside(side) || Fixed(c) || Fixed(head) || Fixed(side)
+                || Busy(c) || Busy(head) || Closed(Edge.Between(c,head)) || Closed(Edge.Between(c,side))
+                || c == Rules.Depot || head == Rules.Depot || c == Use(Order.Eat,default) || head == Use(Order.Eat,default) || c == Rules.Gate || head == Rules.Gate)
+                return "Для кровати и подхода нужно свободное место";
+            return null;
+        }
+    }
+}

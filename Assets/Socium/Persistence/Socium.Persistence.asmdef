@@ -1,0 +1,9 @@
+{
+  "name": "Socium.Persistence",
+  "rootNamespace": "Socium",
+  "references": [
+    "Socium.Core",
+    "Socium.Simulation"
+  ],
+  "noEngineReferences": true
+}

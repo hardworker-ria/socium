@@ -1,0 +1,274 @@
+using System;
+using System.IO;
+using System.Linq;
+using System.Diagnostics;
+using System.Threading;
+using Socium;
+
+internal static class Program
+{
+    static int passed;
+    static void Check(bool good, string description = "")
+    {
+        if (!good) throw new Exception("Проверка не прошла. " + description);
+    }
+    static void Test(string name, Action action)
+    {
+        action();
+        Console.WriteLine("OK  " + name);
+        passed++;
+    }
+    static Command Cmd(Order o, int id = 1, Cell at = default, int v = 0) =>
+        new Command { Kind = o, Actor = id, Version = v, At = at };
+    static World New() => new World(Yard.Create());
+    static void Run(World w, long until)
+    {
+        while (w.State.Tick < until) w.Step();
+    }
+    static void Main(string[] args)
+    {
+        if (args.Length != 0 && args[0] == "guest") { Guest(int.Parse(args[1]), int.Parse(args[2])); return; }
+        if (args.Length != 0 && args[0] == "bench") { Bench(); return; }
+        Test("Выбор → дверь → яблоко → причина", () =>
+        {
+            var w = New();
+            var p = w.State.Find(1);
+            w.Submit(Cmd(Order.Eat));
+            bool door = false;
+            while (w.State.Stock > 0 && w.State.Tick < 200)
+            {
+                w.Step();
+                if (p.Stride > 0 && Edge.Between(p.At,p.Next).Equals(Rules.Door)) door = true;
+            }
+            Check(door && p.Satiety == 60 && p.At == new Cell(10,12));
+            Check(w.State.Journal.Last().Change == 38 && w.State.Journal.Last().Cause > 0);
+        });
+        Test("Автономия и две потребности", () =>
+        {
+            var w = New();
+            Run(w,850);
+            Check(w.State.Stock == 0 && w.State.Find(2).Energy == 84);
+        });
+        Test("Два голодных, одна порция", () =>
+        {
+            var w = New();
+            w.State.Find(2).Satiety = 8;
+            Run(w,550);
+            Check(w.State.Journal.Count(f => f.Change == 38) == 1 && w.State.Find(2).Doing.Kind == Order.Sleep);
+        });
+        Test("Отмена и освобождение на ходу, очередь", () =>
+        {
+            var w = New();
+            w.Submit(Cmd(Order.Eat));
+            Run(w,6);
+            w.Submit(Cmd(Order.Stop));
+            w.Submit(Cmd(Order.Eat,2));
+            var later = Cmd(Order.Walk,2,new Cell(12,11));
+            later.Append = true;
+            w.Submit(later);
+            w.Step();
+            Check(w.State.Stock == 1 && w.Reserved(Order.Eat).Id == 2);
+            Run(w,250);
+            Check(w.State.Find(2).At == later.At && w.State.Stock == 0);
+        });
+        Test("Перекрытие входа и демонтаж", () =>
+        {
+            var w = New();
+            w.Submit(Cmd(Order.Eat));
+            w.Step();
+            w.Submit(Cmd(Order.Build,1,Rules.Door.At));
+            Run(w,45);
+            Check(w.State.Find(1).Doing.Phase == Phase.Waiting && w.State.Stock == 1);
+            w.Submit(Cmd(Order.Remove,1,Rules.Door.At));
+            Run(w,205);
+            Check(w.State.Stock == 0 && w.State.Planks == 12);
+        });
+        Test("Стена не пересекает движущегося человека", () =>
+        {
+            var w = New();
+            w.Submit(Cmd(Order.Walk,1,new Cell(10,10)));
+            w.Step();
+            w.Submit(Cmd(Order.Build,1,new Cell(10,10)));
+            w.Step();
+            Check(!w.State.Processed.Last().Accepted && w.State.Planks == 12);
+        });
+        Test("Права, границы и повтор сделки", () =>
+        {
+            var w = New();
+            w.Submit(Cmd(Order.Build,1,new Cell(8,8)),12,false);
+            w.Submit(Cmd(Order.Walk,1,new Cell(int.MinValue,9)));
+            w.Submit(Cmd(Order.Help));
+            w.Step();
+            Check(w.State.Processed.All(x => !x.Accepted) && w.State.Balance == 32000);
+            w.State.Stock = 0;
+            w.State.Balance = 3;
+            w.Submit(Cmd(Order.Buy));
+            w.Step();
+            Check(w.State.Seller == 0 && w.State.Stock == 0);
+            w.State.Balance = 3000;
+            var buy = Cmd(Order.Buy);
+            w.Submit(buy);
+            w.Submit(buy);
+            w.Step();
+            Check(w.State.Balance == 700 && w.State.Stock == 1 && w.State.Ledger.Count == 1);
+        });
+        Test("Кровать и старая версия точки сна", () =>
+        {
+            var w = New();
+            w.Submit(Cmd(Order.MoveBed,1,new Cell(12,14)));
+            w.Submit(Cmd(Order.Sleep,2));
+            w.Step();
+            Check(!w.State.Processed.Last().Accepted);
+            w.Submit(Cmd(Order.Sleep,2,v:1));
+            Run(w,550);
+            Check(w.State.Find(2).Energy == 84 && w.State.Find(2).At == new Cell(11,14));
+        });
+        Test("Пауза и накопленный долг", () =>
+        {
+            var w = New();
+            var clock = new Clock { Speed = 0 };
+            w.Submit(Cmd(Order.Eat));
+            clock.Advance(3,w.Step);
+            Check(w.Pending == 1 && w.State.Tick == 0);
+            clock.Speed = 4;
+            clock.Advance(1,w.Step);
+            Check(w.State.Tick == 16 && clock.Debt == 64 && w.Pending == 0);
+            for (int i=0;i<4;i++) clock.Advance(0,w.Step);
+            Check(w.State.Tick == 80);
+        });
+        Test("Снимок на подходе, во время еды и перед дедлайном", () =>
+        {
+            var w = New();
+            var path = Path.Combine(Path.GetTempPath(), Guid.NewGuid() + ".sav");
+            w.Submit(Cmd(Order.Eat));
+            foreach (int tick in new[] { 17, 100, 899 })
+            {
+                Run(w,tick);
+                Saves.Save(path,w.State);
+                var other = new World(Saves.Load(path));
+                Run(w,tick+10);
+                Run(other,tick+10);
+                Check(Wire<WorldState>.Encode(w.State).SequenceEqual(Wire<WorldState>.Encode(other.State)),"Тик " + tick);
+            }
+            Check(w.State.Roof.Automatic && w.State.Roof.State == Reply.Promised);
+            using (var file = File.OpenWrite(path)) { file.Seek(-3,SeekOrigin.End); file.WriteByte(0); }
+            bool caught = false;
+            try { Saves.Load(path); } catch (InvalidDataException) { caught = true; }
+            Check(caught && Saves.Load(path+".bak").Tick == 100);
+            File.Delete(path);
+            File.Delete(path+".bak");
+        });
+        Test("Последний ответ, отказ конкуренту, помощь и срыв", () =>
+        {
+            var w = New();
+            Run(w,899);
+            w.Submit(Cmd(Order.Accept,v:1));
+            w.Submit(Cmd(Order.Decline,v:1),2);
+            Run(w,1800);
+            Check(w.State.Roof.State == Reply.Kept && w.State.Roof.Trust == 57 && !w.State.Processed.Last().Accepted);
+            w = New();
+            Run(w,200);
+            w.Submit(Cmd(Order.Accept,v:1));
+            w.Submit(Cmd(Order.Stop));
+            Run(w,1900);
+            Check(w.State.Roof.State == Reply.Broken && w.State.Roof.Trust == 35);
+        });
+        Test("Двое суток без зависших резервов", () =>
+        {
+            var w = New();
+            Run(w,172800);
+            Saves.Validate(w.State);
+            Check(w.Reserved(Order.Eat) == null && w.State.People.Count == 2 && w.State.Stock == 0);
+        });
+        Test("Хост и два отдельных процесса, повтор, версия и переподключение",Network);
+        Test("Геометрия, две фигуры и 48 сочетаний внешности",Controls.Art);
+        Test("Полный ввод в 1366×768",()=>Controls.Input(1366,768));
+        Test("Полный ввод в 1920×1080",()=>Controls.Input(1920,1080));
+        Test("Полный ввод в 2560×1080",()=>Controls.Input(2560,1080));
+        Test("Состав, профессии, seed, запрет мгновенной стройки",Building.Draft);
+        Test("Чертёж, доставка, отмена, спор и загрузка",Building.Work);
+        Test("Замкнутая спальня и последствия сквозняка",Building.Rooms);
+        Test("События звука не дублируются после загрузки",Regression.Sound);
+        Test("Разные камеры, одинаковый мир",Regression.Cameras);
+        Test("Дельта состояния исключает неизменившихся жителей",Regression.RoomDelta);
+        Test("Выбор состава мышью и начало строительства",Regression.NewSession);
+        Console.WriteLine($"Прошло {passed} проверок");
+    }
+
+    static void Guest(int port, int actor)
+    {
+        using var c = new Client(port);
+        int replies = 0;
+        bool sent = false, won = false;
+        c.Replied += r => { replies++; if (r.Accepted && !r.Duplicate) won = true; };
+        var sw = Stopwatch.StartNew();
+        while (sw.ElapsedMilliseconds < 12000 && !c.Closed)
+        {
+            c.Pump();
+            if (c.Ready && !sent)
+            {
+                var cmd = Cmd(Order.Eat,actor);
+                c.Submit(cmd);
+                c.Submit(cmd);
+                sent = true;
+            }
+            if (replies == 2 && c.View.Stock == 0)
+            {
+                Console.WriteLine($"Клиент {c.Player} · житель {actor} · " + (won ? "получил яблоко" : "получил отказ"));
+                return;
+            }
+            Thread.Sleep(3);
+        }
+        throw new TimeoutException(c.Error);
+    }
+
+    static void Network()
+    {
+        var w = New();
+        using var h = new Host(w,0);
+        Process Spawn(int id) => Process.Start(Environment.ProcessPath, $"guest {h.Port} {id}");
+        using var one = Spawn(1);
+        using var two = Spawn(2);
+        var sw = Stopwatch.StartNew();
+        while (sw.ElapsedMilliseconds < 15000 && (!one.HasExited || !two.HasExited))
+        {
+            h.Pump(1);
+            if (w.Pending == 4 || w.State.Tick > 0) w.Step();
+            Thread.Sleep(3);
+        }
+        Check(one.HasExited && two.HasExited && one.ExitCode == 0 && two.ExitCode == 0);
+        Check(w.State.Processed.Count(x => x.Accepted) == 1 && w.State.Sequence == 4 && w.State.Stock == 0);
+        using var late = new Client(h.Port);
+        using var wrong = new Client(h.Port,987);
+        for (int i=0;i<500 && (!late.Ready || wrong.Error == null);i++)
+        {
+            h.Pump(0);
+            late.Pump();
+            wrong.Pump();
+            Thread.Sleep(2);
+        }
+        Check(late.Ready && late.View.Tick == w.State.Tick && late.View.Stock == w.State.Stock &&
+            late.View.Walls.Count == w.State.Walls.Count && late.View.Journal.Count == w.State.Journal.Count && wrong.Error != null);
+    }
+
+    static void Bench()
+    {
+        foreach (int n in new[] { 10,50,200,1000,3000 })
+        {
+            // Independent, active yards. This measures throughput, not a city in one map.
+            var worlds = Enumerable.Range(0,n/2).Select(i => New()).ToArray();
+            foreach (var w in worlds) { w.Submit(Cmd(Order.Eat)); w.Submit(Cmd(Order.Sleep,2)); Run(w,20); }
+            var ms = new double[360];
+            long before = GC.GetAllocatedBytesForCurrentThread();
+            for (int i=0;i<ms.Length;i++)
+            {
+                long t = Stopwatch.GetTimestamp();
+                foreach (var w in worlds) w.Step();
+                ms[i] = Stopwatch.GetElapsedTime(t).TotalMilliseconds;
+            }
+            long alloc = GC.GetAllocatedBytesForCurrentThread()-before;
+            Array.Sort(ms);
+            Console.WriteLine($"{n} {ms[180]:F4} {ms[342]:F4} {alloc} {GC.GetTotalMemory(false)} {worlds.Sum(w=>w.Grid.Searches)} {worlds.Sum(w=>w.Pending)}");
+        }
+    }
+}
