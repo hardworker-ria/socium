@@ -15,6 +15,7 @@ namespace Socium
         long heardTick=-1;
         WorldState soundWorld;
         bool audioPanel;
+        public float RainLevel=>State.District?.Rain(State.Tick)==true && Speed>0?WorldVolume*.71f:0;
 
         // Only crossings happening after this client has seen the world can make noise.
         void Listen()
@@ -29,6 +30,12 @@ namespace Socium
                 pull=false;
             }
             if (!silence && w.Tick==heardTick) return;
+            if(!silence && w.District!=null)
+            {
+                long braking=w.District.Start+District.Departure-60;
+                if(heardTick<braking && w.Tick>=braking && w.District.Board && w.District.Lit && w.District.CountReady()>=4)
+                    Sound?.Invoke("Arrival",WorldVolume*.86f);
+            }
             int cut=w.Shop?.Progress??0;
             if(!silence && cut>lastCut && w.Tick>=nextStroke)
             {

@@ -73,11 +73,53 @@ internal static class RouteChecks
         Check(d.Service==Service.Running && d.Seats>=6 && d.Routes==1 && d.Outage && d.Lit && d.Board,"Не состоялся рейс");
         Check(again.State.District.Result==d.Result && again.Climate.At(District.Hall)==w.Climate.At(District.Hall),"Смена результата при загрузке");
         int cash=w.State.Balance,wood=w.State.Planks;
+        To(w,14500);
+        Check(w.State.People.Count(p=>p.Away)==d.Seats,"Не все вышли на посадку");
+        w=Reload(w);
+        d=w.State.District;
         To(w,57610);
         Check(w.State.Balance==cash+14000 && w.State.Planks==wood+4,"Нет утренней доставки");
+        To(w,57890);
+        Check(w.State.People.All(p=>!p.Away),"Утренний рейс не вернул соседей");
         To(w,86401);
         Check(!d.Settled && d.Days==1 && d.Board && d.Heater && d.Routes==1 && d.Inside==0,"Следующая смена");
         Reload(w);
+    }
+    public static void Table()
+    {
+        var w=New();
+        var s=w.State.Shop;
+        void Make(Order order)
+        {
+            w.Submit(new Command { Actor=1,Kind=order,Version=s.Revision });
+            w.Step();
+            Check(w.State.Processed.Last().Accepted,"Отказ мастерской");
+        }
+        Make(Order.Furnish);
+        Check(w.State.Funds==15000 && w.State.AvailableWood==4 && !s.InHall,"Неверный резерв стола");
+        To(w,315);
+        w=Reload(w);
+        s=w.State.Shop;
+        To(w,1400);
+        Check(!s.Active && s.InHall && s.Sold==0 && w.State.Balance==15000 && w.State.Planks==4 &&
+            w.State.People.Sum(p=>p.Wallet)==9000,"Нет стола в зале");
+        var dismantle=Reload(w);
+        Job(dismantle,4,Repair.Reclaim);
+        dismantle.Submit(new Command { Actor=1,Kind=Order.Resell,Version=s.Revision },2);
+        dismantle.Step();
+        Check(!dismantle.State.Processed.Last().Accepted,"Стол одновременно разобран и продан");
+        To(dismantle,2410);
+        Check(dismantle.State.Planks==6 && !dismantle.State.Shop.InHall && dismantle.State.Balance==15000,"Неверная разборка");
+        var serve=Reload(w);
+        To(serve,6220);
+        Check(serve.State.District.Rider(5).Warmth>63,"Пассажиры не пользуются новым столом");
+        Make(Order.Resell);
+        To(w,1520);
+        w=Reload(w);
+        To(w,2800);
+        s=w.State.Shop;
+        Check(!s.InHall && s.Sold==1 && w.State.Planks==4 && w.State.People.Sum(p=>p.Wallet)==12000 &&
+            w.State.Balance==38000 && s.LastNet==23000,"Двойная зарплата или продажа");
     }
     public static void Cold()
     {
@@ -87,6 +129,10 @@ internal static class RouteChecks
         To(w,12610);
         var d=w.State.District;
         Check(!d.Lit && d.Service==Service.Bypassed && d.Rider(5).Left && d.Seats<4,"Дождь не повлиял на ожидание");
+        To(w,14500);
+        Check(w.State.People.Count(p=>p.Away)==d.Seats,"Не все вышли на посадку");
+        w=Reload(w);
+        d=w.State.District;
         To(w,57610);
         Check(w.State.Balance==24000 && d.Routes==0,"Оплата без рейса");
         Reload(w);

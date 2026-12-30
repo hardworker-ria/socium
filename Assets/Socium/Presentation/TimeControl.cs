@@ -22,7 +22,7 @@ namespace Socium
             if(until<=State.Tick) until+=86400;
             if(d!=null)
             {
-                until=d.Start+(d.Settled?d.Dividend?86400:57600:District.Departure);
+                until=d.Start+(d.Settled?d.Dividend?86400:d.Elapsed(State.Tick)<18000?18000:57600:District.Departure);
                 if(!d.Settled)
                 {
                     if(d.Chapter+1<RouteStories.Scenes.Length) until=d.Start+RouteStories.Scenes[d.Chapter+1].Time;

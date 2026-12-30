@@ -37,7 +37,7 @@ namespace Socium
             foreach (var e in w.Walls) walls.Add(e);
             if (w.DoorBlocked) walls.Add(Rules.Door);
             busy.Clear();
-            foreach (var p in w.People) Occupy(p);
+            foreach (var p in w.People) if(!p.Away) Occupy(p);
         }
         public void Occupy(Person p) { busy.Add(p.At); busy.Add(p.Next); }
         public void Release(Cell c) => busy.Remove(c);
@@ -148,6 +148,7 @@ namespace Socium
         public string BedError(Cell c,int facing=0)
         {
             if(w.District!=null && (!District.Shared(c) || !District.Shared(Rules.Step(c,facing)))) return "Это земля соседей";
+            if(w.Assigned(Repair.Radiator)!=null) return "Дождитесь переноса батареи";
             if((uint)facing>3) return "Неверный поворот";
             var head=Rules.Step(c,facing);
             var side=Rules.Step(c,facing+3);

@@ -39,7 +39,7 @@ Shader "Socium/YardLit"
                 o.albedo = v.color.rgb;
                 return o;
             }
-            float _Daylight, _Wind;
+            float _Daylight, _Wind, _HomePower;
             float4 _Town;
             float warmth(float3 pos,float3 centre,float radius)
             {
@@ -83,7 +83,7 @@ Shader "Socium/YardLit"
                 float3 delta=p-float3(14.5,1.63,15.5);
                 float3 work=p-float3(9.54,1.84,15.);
                 float lamp=1./(1.+.39*dot(delta,delta))+.75/(1.+.56*dot(work,work));
-                float3 night=float3(.29,.393,.585)+float3(1.3,.81,.32)*lamp;
+                float3 night=float3(.29,.393,.585)+float3(1.3,.81,.32)*lamp*_HomePower;
                 return c*lerp(night,float3(1.,1.,1.),day);
             }
             half4 Frag(OutData i) : SV_Target

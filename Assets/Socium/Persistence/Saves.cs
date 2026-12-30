@@ -63,12 +63,18 @@ namespace Socium
                 (shop.Step==JobStep.Deliver || shop.Step==JobStep.Load) && w.Find(shop.Builder)==null ||
                 shop.Progress<0 || shop.Progress>=42000 || shop.Step!=JobStep.Saw && shop.Progress!=0))
                 throw new InvalidDataException("Повреждён заказ");
+            if(shop!=null && (shop.Furnish && (!shop.Active || shop.Resale || shop.InHall) ||
+                shop.Resale && shop.Step!=JobStep.Load && shop.Step!=JobStep.Deliver ||
+                (shop.InHall || shop.Resale) && (w.District==null || w.Find(shop.Joiner)==null)))
+                throw new InvalidDataException("Потерян изготовитель стола");
             var ids = new HashSet<int>();
             var taken = new HashSet<Order>();
             var cells = new HashSet<Cell>();
             foreach (var p in w.People)
             {
-                if (!ids.Add(p.Id) || !cells.Add(p.At) || !grid.Free(p.At) || !grid.Free(p.Next)
+                if(p.Away && (p.Owner!=2 || w.District?.Rider(p.Id)?.Boarded!=true || p.Stride!=0 || p.Doing!=null || p.Queue.Count>0))
+                    throw new InvalidDataException("Потерян пассажир");
+                if (!ids.Add(p.Id) || !p.Away && !cells.Add(p.At) || !grid.Free(p.At) || !grid.Free(p.Next)
                     || (uint)p.Stride >= Rules.Steps || (uint)p.Satiety > 100 || (uint)p.Energy > 100
                     || (p.Stride == 0 ? p.Next != p.At : p.At.Distance(p.Next) != 1 || !cells.Add(p.Next) ||
                         grid.Closed(Edge.Between(p.At,p.Next)))) throw new InvalidDataException("Повреждён житель");
@@ -77,7 +83,7 @@ namespace Socium
                 if (a == null) continue;
                 if(a.Kind==Order.TownWork && (w.District==null || (uint)((int)a.Repair-1)>=Tasks.All.Length ||
                     !repairs.Add(a.Repair) || (uint)a.Stage>1 || !Guid.TryParseExact(a.Operation,"N",out _) ||
-                    a.Target!=(a.Stage==0?Rules.Depot:Tasks.Get(a.Repair).Site)) ||
+                    a.Target!=(a.Stage==0?Rules.Depot:World.WorkSite(w,Tasks.Get(a.Repair)))) ||
                     a.Kind==Order.Commute && (w.District?.Rider(p.Id)==null || p.Owner!=2))
                     throw new InvalidDataException("Неверное поручение");
                 if(a.Kind==Order.Production && (shop==null || shop.Worker!=p.Id || shop.Destination!=a.Target) ||

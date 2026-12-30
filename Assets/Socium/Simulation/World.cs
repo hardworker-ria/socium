@@ -57,6 +57,7 @@ namespace Socium
             if(State.District!=null) RouteTick();
             foreach (var p in State.People)
             {
+                if(p.Away) { Disembark(p); continue; }
                 if (p.Doing!=null || p.Stride!=0 || p.Queue.Count>0 || (p.Autonomous && p.DecideAt<=State.Tick) ||
                     State.Tick%600==0 || State.Tick%900==0) p.ChangedAt=State.Tick;
                 if(State.Shop!=null && State.Tick%900==0)
@@ -78,6 +79,16 @@ namespace Socium
                 var a=p.Doing;
                 if(a?.Kind!=Order.Sleep || a.Phase!=Phase.Using) continue;
                 if(!Grid.Sheltered(State.Bed)) a.Draft++;
+                if(Climate!=null)
+                {
+                    double air=Climate.At(State.Bed);
+                    int clothing=p.Outfit==1?4:0;
+                    if(air+clothing<16)
+                    {
+                        if(a.Chill==0) Record(p,$"Холодно спать. В спальне {air:0.0} °C. Проверить батарею.",a.Cause);
+                        a.Chill+=Math.Min(40,(int)Math.Ceiling(2*(16-clothing-air)));
+                    }
+                }
                 if(SawRunning() && (Grid.SameRoom(State.Bed,Workshop.Bench) || Grid.OpenPortal(State.Bed,Workshop.Bench)))
                 {
                     if(a.Noise++==0)
@@ -112,9 +123,12 @@ namespace Socium
             {
                 case Order.TownWork: return StartRepair(p,c);
                 case Order.Answer: return Respond(p,c);
+                case Order.PowerPriority: return Priority(p,c);
                 case Order.Restock: return Restock(p,c);
                 case Order.PickFruit: return Harvest(p,false);
                 case Order.Contribute: return Contribute(p,c);
+                case Order.Furnish:
+                case Order.Resell:
                 case Order.Contract:
                 case Order.Assign:
                 case Order.Priority:
@@ -425,8 +439,10 @@ namespace Socium
             {
                 int draft=(28*a.Draft+a.Duration-1)/a.Duration;
                 int noise=(60*a.Noise+a.Duration-1)/a.Duration;
-                int gain=Math.Min(100-p.Energy,Math.Max(6,68-draft-noise));
-                p.Comfort=Math.Clamp(p.Comfort+8-(draft>0?23:0)-noise/2,0,100);
+                int cold=(a.Chill+a.Duration-1)/a.Duration;
+                int gain=Math.Min(100-p.Energy,Math.Max(6,68-draft-noise-cold));
+                p.LastCold=cold;
+                p.Comfort=Math.Clamp(p.Comfort+8-(draft>0?23:0)-noise/2-cold/2,0,100);
                 p.Energy+=gain;
                 p.LastNoise=a.FirstNoise;
                 p.LastLoss=noise;
@@ -439,6 +455,7 @@ namespace Socium
                     bond.Cause=Record(p,$"{State.Find(a.Source).FirstName} мешает спать. Доверие −{noise/2}. Не хочу общаться.",a.Cause,-noise/2);
                 }
                 string detail=noise>0?$"Пила с {Rules.Time(a.FirstNoise)}, потеря {noise} сил. ":"";
+                if(cold>0) detail+=$"Холод −{cold}. ";
                 Record(p,$"{(draft==0?"Сон в доме":"Сквозняк, комната открыта")}. Силы +{gain}. "+detail,a.Cause,gain);
             }
             else if (a.Kind == Order.Help) ResolveRoof(p,true);
@@ -477,7 +494,7 @@ namespace Socium
         {
             foreach(var q in State.People)
             {
-                if(q.At!=cell || q.Stride>0) continue;
+                if(q.Away || q.At!=cell || q.Stride>0) continue;
                 if(q.Doing!=null && q.Doing.Kind!=Order.Break)
                 {
                     if(q.Doing.Phase==Phase.Using || q.At==q.Doing.Target) continue;

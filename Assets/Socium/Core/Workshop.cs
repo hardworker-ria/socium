@@ -7,6 +7,10 @@ namespace Socium
     {
         public const int Wood = 3, DeliveryFee = 3000, AssemblyFee = 6000, Refill = 9600, Bundle = 6;
         public static readonly Cell Bench = new Cell(9,15), Station = new Cell(9,14);
+        public static readonly Cell Serving=new Cell(21,10);
+        public bool Furnish, InHall, Resale;
+        public int Joiner;
+        public int WagesHeld => Furnish && Active?AssemblyFee+DeliveryFee:0;
         public JobStep Step;
         public int Lead, Worker, Builder, Porter, Sold, Revision, Progress, LastNet;
         public int Price => 26000 + Sold % 3 * 2000;
@@ -20,15 +24,15 @@ namespace Socium
         public int Net(long now) => Revenue(now) - DeliveryFee - AssemblyFee;
         public Cell Destination => Step switch {
             JobStep.PickUp => Dropped ? Cargo : Rules.Depot,
-            JobStep.Load => Dropped ? Cargo : Station,
-            JobStep.Deliver => Rules.Gate, _ => Station
+            JobStep.Load => Dropped ? Cargo : Resale?Serving:Station,
+            JobStep.Deliver => Furnish?Serving:Rules.Gate, _ => Station
         };
         public string Task => Step switch {
             JobStep.PickUp => "Забрать доски",
             JobStep.Supply => "Поднести доски",
             JobStep.Saw => "Собрать стол",
             JobStep.Load => "Забрать стол",
-            JobStep.Deliver => "Доставить стол", _ => "Взять заказ"
+            JobStep.Deliver => Furnish?"Стол в зал":"Доставить стол", _ => "Взять заказ"
         };
     }
 }

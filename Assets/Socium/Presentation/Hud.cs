@@ -104,6 +104,7 @@ namespace Socium
             var w=State;
             var p=Selected;
             if (p==null) return;
+            GridOverlay();
             Nameplates();
             Panel(0,0,width,51,Green);
             ui.Rect(0,50,width,1,0x69716aff);
@@ -115,7 +116,7 @@ namespace Socium
             bool evening=Rules.Daylight(w.Tick)<.41f;
             ui.Label(w.District?.Rain(w.Tick)==true?"Ливень":evening?"Ночь":"Ясно",top,16,14,Muted);
             if(w.Shop!=null && host==null && client==null &&
-                Button(Waiting?"Стоп":w.District!=null?!w.District.Settled?"До события":w.District.Dividend?"До 16:00":"До 08:00":ToNight?"До 21:00":"До 08:00",267,8,113,34,Waiting,14))
+                Button(Waiting?"Стоп":w.District!=null?!w.District.Settled?"До события":w.District.Dividend?"До 16:00":w.District.Elapsed(w.Tick)<18000?"До 21:00":"До 08:00":ToNight?"До 21:00":"До 08:00",267,8,113,34,Waiting,14))
                 WaitUntilChange();
             ui.Label(day,top+69,16,14,Muted,true);
             ui.Label(Rules.Time(w.Tick),top+102,9,23,Ink,true);

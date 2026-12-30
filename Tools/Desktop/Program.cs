@@ -22,7 +22,7 @@ internal static unsafe partial class Program
     static bool sheet;
     static RenderTexture2D depth, colorPass;
     static Shader ink;
-    static int townData, traffic, paper, sunFocus, shadowFocus;
+    static int townData, traffic, paper, sunFocus, shadowFocus, homePower;
     static Material lit,shadow;
     static int contact, daylight;
     static string FileAt(string file) => Path.Combine(AppContext.BaseDirectory,file);
@@ -61,7 +61,7 @@ internal static unsafe partial class Program
     static Font OpenFont(string style)
     {
         var runes=Enumerable.Range(32,95).Concat(Enumerable.Range(1024,128))
-            .Concat("₽°·×−…→–—№".Select(c=>(int)c)).ToArray();
+            .Concat("₽°·×−…→–—№«»²".Select(c=>(int)c)).ToArray();
         Font f=LoadFontEx(FileAt("Data/OpenSans-"+style+".ttf"),48,runes,runes.Length);
         SetTextureFilter(f.Texture,TextureFilter.Bilinear);
         return f;
@@ -92,6 +92,7 @@ internal static unsafe partial class Program
         paper=GetShaderLocation(ink,"paper");
         if(paper<0) throw new Exception("Ошибка графического фильтра");
         townData=GetShaderLocation(lit.Shader,"town");
+        homePower=GetShaderLocation(lit.Shader,"homePower");
         traffic=GetShaderLocation(lit.Shader,"traffic");
         sunFocus=GetShaderLocation(lit.Shader,"shadowCenter");
         shadowFocus=GetShaderLocation(shadow.Shader,"shadowCenter");
@@ -149,7 +150,7 @@ internal static unsafe partial class Program
         int tile=-1;
         foreach (var p in stage.Parts)
         {
-            if(depthOnly && (p.Name=="Patch" || p.Name=="Weeds" || p.Name=="Ground" || p.Name=="Rug" || p.Name=="Mark")) continue;
+            if(depthOnly && (p.Name=="Patch" || p.Name=="Leaves" || p.Name=="Field" || p.Name=="Asphalt" || p.Name=="Pavers" || p.Name=="Zebra" || p.Name=="Weeds" || p.Name=="Ground" || p.Name=="Rug" || p.Name=="Mark")) continue;
             if(sheet && p.Name.StartsWith("Chest"))
             {
                 if(tile>=0) EndScissorMode();
@@ -159,7 +160,7 @@ internal static unsafe partial class Program
                 else BeginScissorMode(0,0,shadowSize,shadowSize);
             }
             var model=models[p.Name];
-            if(!depthOnly || stage.Parts.Count>650)
+            if(!depthOnly || !sheet)
             {
                 V relative=Mirror(V.Transform(model.Center,p.Matrix))-camera.Target;
                 float r=model.Radius*1.4f;
@@ -179,6 +180,7 @@ internal static unsafe partial class Program
         var center=town?new V(MathF.Round(game.Camera.Center.X),0,-MathF.Round(game.Camera.Center.Z)):new V(12,0,-12);
         SetShaderValue(lit.Shader,daylight,game.Sun,ShaderUniformDataType.Float);
         SetShaderValue(lit.Shader,townData,game.Weather,ShaderUniformDataType.Vec4);
+        SetShaderValue(lit.Shader,homePower,game.HomePower,ShaderUniformDataType.Float);
         SetShaderValue(lit.Shader,traffic,new Vector2(town?Stage.BusPosition(game.State):-50,game.AnimationTime),ShaderUniformDataType.Vec2);
         SetShaderValue(lit.Shader,sunFocus,center,ShaderUniformDataType.Vec3);
         SetShaderValue(shadow.Shader,shadowFocus,center,ShaderUniformDataType.Vec3);
@@ -379,6 +381,15 @@ internal static unsafe partial class Program
         {
             if(IsKeyPressed(K.F11)) ToggleBorderlessWindowed();
             game.Frame(Read(),ui,GetFrameTime());
+            if(effects.TryGetValue("Shower",out var shower))
+            {
+                if(game.RainLevel==0) { if(IsSoundPlaying(shower)) StopSound(shower); }
+                else
+                {
+                    SetSoundVolume(shower,game.RainLevel);
+                    if(!IsSoundPlaying(shower)) PlaySound(shower);
+                }
+            }
             Render(game,ui);
         }
         foreach(var m in models.Values) UnloadMesh(m.Mesh);

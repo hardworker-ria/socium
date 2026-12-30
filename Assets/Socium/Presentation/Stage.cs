@@ -110,7 +110,7 @@ namespace Socium
                         visibility=Math.Min(visibility,Ease((distance-1.6f*scale)/1.21f));
                     }
                     // Shorten foliage along a blocked sight line. The trunk cell remains occupied.
-                    if (visibility<1) m=M.CreateScale(1,.19f+.81f*visibility,1)*m;
+                    if (visibility<1) m=M.CreateScale(town?.54f+.46f*visibility:1,.16f+.84f*visibility,town?.54f+.46f*visibility:1)*m;
                 }
                 if(part.Name=="Stack") { if(w.Planks==0) continue; m=M.CreateScale(1,Math.Min(1,w.Planks/8f),1)*m; }
                 Put(town && part.Name=="Tree"?"Birch"+((int)m.M41%3):part.Name,m);
@@ -145,6 +145,7 @@ namespace Socium
                     Put(cut?"StationCut":glass?"StationGlass":"StationWall",wx,0,wz,side?HalfPi:0);
                 }
                 else Put(cut?"Low":window?"Window":"Wall",wx,0,wz,side?HalfPi:0);
+                if(town && house && !cut && w.District.Insulated) Put("Cladding",wx,0,wz,side?HalfPi:0);
                 if(!cut && house && !side && z==16 && x==11) Put("Picture",wx,1.51f,15.866f);
                 if(!cut && house && side && x==8 && z==12) Put("Shelf",8.231f,1.42f,12.154f,HalfPi);
                 if(!cut && window && !side && z==11) Put("FlowerBox",wx,.638f,10.742f);
@@ -182,7 +183,7 @@ namespace Socium
                 var s=w.Shop;
                 if(s.Dropped) Put(s.Step==JobStep.PickUp?"Parcel":"OrderTable",s.Cargo.X+.5f,.052f,s.Cargo.Z+.5f);
                 else if(s.Step==JobStep.Saw) Put("Parcel",9.55f,.924f,15.26f);
-                else if(s.Step==JobStep.Load) Put("OrderTable",9.55f,.925f,15.38f);
+                else if(s.Step==JobStep.Load && !s.Resale) Put("OrderTable",9.55f,.925f,15.38f);
                 if(game.MarkRooms)
                 {
                     var map=game.ViewMap;
@@ -200,8 +201,7 @@ namespace Socium
             Shade(w.Head.X+.5f,w.Head.Z+.5f,.87f);
             foreach (var p in w.People)
             {
-                if(town && w.District.Settled && w.District.Rider(p.Id)?.Boarded==true &&
-                    w.Tick-w.District.Start>District.Departure+480 && w.Tick-w.District.Start<District.Departure+715) continue;
+                if(p.Away) continue;
                 Actor(p,game,dt);
                 if (p.Doing?.Project!=true) continue;
                 if(p.Doing.Covering)

@@ -210,9 +210,13 @@ internal static class Program
         Test("Кровать в четырёх направлениях, подход, сохранение, сеть и ввод",Shift.Rotate);
         Test("Мастерская на слух, перерыв и тишина",Shift.ToolsAudio);
         Test("Рейс, загрузка в пути и накануне проверки, утро",RouteChecks.Win);
+        Test("Один стол, установка, использование, разборка и продажа",RouteChecks.Table);
         Test("Холодный зал и пропущенный рейс",RouteChecks.Cold);
         Test("Один аванс на два ответа, кооператив, отмена и наём",RouteChecks.Race);
         Test("Уговорить кондуктора, пережить аварию",RouteChecks.Interact);
+        Test("Мороз, щиток, тёплая одежда, ремонт сети и сон",Winter.Sleep);
+        Test("Энергия при разделении и слиянии, открытая дверь, монтаж радиатора",Winter.Divide);
+        Test("Диск, питание и проверка целостности данных тепла",Winter.Persistence);
         Console.WriteLine($"Прошло {passed} проверок");
     }
 

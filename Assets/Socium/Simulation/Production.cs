@@ -45,17 +45,28 @@ namespace Socium
                 return null;
             }
             if(shop.Active) return "Верстак уже занят";
-            if(State.AvailableWood<Workshop.Wood) return "На стол нужны 3 свободные доски";
+            bool local=cmd.Kind==Order.Furnish;
+            bool resale=cmd.Kind==Order.Resell;
+            if((local || resale) && State.District==null) return "Здесь нет станции";
+            if(local && shop.InHall) return "В зале уже есть стол";
+            if(local && State.Funds<Workshop.AssemblyFee+Workshop.DeliveryFee) return "Нужно 90 руб. на зарплаты";
+            if(resale && (!shop.InHall || State.Assigned(Repair.Reclaim)!=null)) return "Стол уже занят";
+            if(!resale && State.AvailableWood<Workshop.Wood) return "На стол нужны 3 свободные доски";
             if(person.Priority==0) return "Сначала разрешите жителю работать";
-            if(!Grid.Path(Rules.Depot,Workshop.Station,scratch) || !Grid.Path(Workshop.Station,Rules.Gate,scratch)
-                || !Grid.Usable(Order.Production)) return "Нет прохода со склада к верстаку и воротам";
+            if(!resale && !Grid.Path(Rules.Depot,Workshop.Station,scratch) ||
+                !Grid.Path(resale?Workshop.Serving:Workshop.Station,local?Workshop.Serving:Rules.Gate,scratch) ||
+                !Grid.Usable(Order.Production)) return "Нет прохода со склада к верстаку и воротам";
             foreach(var member in State.People) EndBreak(member);
-            shop.Step=JobStep.PickUp;
+            shop.Furnish=local;
+            shop.Resale=resale;
+            if(resale) shop.Builder=shop.Joiner;
+            shop.Step=resale?JobStep.Load:JobStep.PickUp;
             shop.Lead=person.Id;
             shop.Due=State.Tick+1250;
             shop.Operation=cmd.Id;
             shop.Revision++;
-            shop.Cause=Record(person,$"Отвечаю за стол к {Rules.Time(shop.Due)}. Отложили 3 доски. После срока заплатят на 40% меньше.");
+            shop.Cause=Record(person,local?"Оставим стол себе. Зарезервированы 3 доски и 90 руб. на оплату труда.":
+                resale?"Везём стол из зала покупателю. Заплатим только за доставку.":$"Отвечаю за стол к {Rules.Time(shop.Due)}. Отложили 3 доски. После срока заплатят на 40% меньше.");
             return null;
         }
 
@@ -158,6 +169,7 @@ namespace Socium
                     BeginStage(p);
                     return;
                 case JobStep.Load:
+                    if(s.Resale) s.InHall=false;
                     s.Dropped=false;
                     s.Step=JobStep.Deliver;
                     BeginStage(p);
@@ -169,11 +181,12 @@ namespace Socium
                 case JobStep.Saw:
                     s.Builder=p.Id;
                     s.Step=JobStep.Load;
-                    s.Cause=Record(p,"Стол собран. Нужно отнести к воротам.",a.Cause);
+                    s.Cause=Record(p,"Стол собран. "+(s.Furnish?"Отнести в зал ожидания.":"Нужно отнести к воротам."),a.Cause);
                     break;
                 case JobStep.Deliver:
-                    Sell(p);
+                    FinishTable(p);
                     s.Step=JobStep.Offer;
+                    s.Resale=s.Furnish=false;
                     break;
             }
             bool hard=s.Step==JobStep.Load;
@@ -184,16 +197,19 @@ namespace Socium
             Release(p);
         }
 
-        void Sell(Person courier)
+        void FinishTable(Person courier)
         {
             var s=State.Shop;
             int bonus=State.District?.Ad==true?5000:0;
             int price=s.Revenue(State.Tick)+bonus;
-            s.LastNet=s.Net(State.Tick)+bonus;
             s.Porter=courier.Id;
-            s.CustomerSpent+=price;
-            State.Balance+=price;
-            State.Ledger.Add(new Transfer { Operation=s.Operation, From=5, To=1, Cents=price, Tick=State.Tick, Description="Продан стол" });
+            if(!s.Furnish)
+            {
+                s.LastNet=s.Net(State.Tick)+bonus+(s.Resale?Workshop.AssemblyFee:0);
+                s.CustomerSpent+=price;
+                State.Balance+=price;
+                State.Ledger.Add(new Transfer { Operation=s.Operation, From=5, To=1, Cents=price, Tick=State.Tick, Description="Продан стол" });
+            }
             void Wage(Person worker,int amount,string name)
             {
                 State.Balance-=amount;
@@ -202,10 +218,17 @@ namespace Socium
                 State.Ledger.Add(new Transfer { Operation=s.Operation+"/"+name, From=1, To=1000+worker.Id, Cents=amount,
                     Tick=State.Tick, Description=name+" · "+worker.Name });
             }
-            Wage(State.Find(s.Builder),Workshop.AssemblyFee,"Сборка");
+            if(!s.Resale) Wage(State.Find(s.Builder),Workshop.AssemblyFee,"Сборка");
             Wage(courier,Workshop.DeliveryFee,"Доставка");
+            if(s.Furnish)
+            {
+                s.Joiner=s.Builder;
+                s.InHall=true;
+                Bulletin("Стол у окна. Теперь люди могут выпить чаю с дороги. За работу заплатили 90 руб.",courier,courier.Doing.Cause);
+                return;
+            }
             s.Sold++;
-            s.Cause=Record(courier,(State.Tick>s.Due?"Опоздали. ":"В срок. ")+$"Стол за {price/100} руб. Сборка 60, доставка 30. В кассу +{s.LastNet/100} руб.",courier.Doing.Cause,s.LastNet);
+            s.Cause=Record(courier,(State.Tick>s.Due?"Опоздали. ":"В срок. ")+$"Стол за {price/100} руб. Сборка {(s.Resale?0:60)}, доставка 30. В кассу +{s.LastNet/100} руб.",courier.Doing.Cause,s.LastNet);
         }
     }
 }

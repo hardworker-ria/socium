@@ -22,6 +22,7 @@ namespace Socium
         Vector2 last;
         GUIContent text;
         Light sun;
+        AudioSource rain;
         Texture2D white, portraits;
         static Vector3 Convert(V3 v) => new Vector3(v.X,v.Y,v.Z);
         static Matrix4x4 Convert(NMatrix m) => new Matrix4x4(
@@ -61,6 +62,10 @@ namespace Socium
             if(!UnityEngine.Object.FindFirstObjectByType<AudioListener>()) eye.gameObject.AddComponent<AudioListener>();
             var effects=new Dictionary<string,AudioClip>();
             foreach(var clip in Resources.LoadAll<AudioClip>("")) effects[clip.name]=clip;
+            rain=gameObject.AddComponent<AudioSource>();
+            rain.loop=true;
+            rain.playOnAwake=false;
+            if(effects.TryGetValue("Shower",out var shower)) rain.clip=shower;
             Session.Sound+=(name,level)=> { if(level>0 && effects.TryGetValue(name,out var clip)) player.PlayOneShot(clip,level); };
             last=Pointer();
             var args=Environment.GetCommandLineArgs();
@@ -95,9 +100,13 @@ namespace Socium
         {
             if(Screen.height<1 || Screen.width<1) return;
             Session.Frame(Read(),hud,Time.unscaledDeltaTime);
+            rain.volume=Session.RainLevel;
+            if(rain.clip && rain.volume>0 && !rain.isPlaying) rain.Play();
+            if(rain.volume==0 && rain.isPlaying) rain.Stop();
             material.SetFloat("_Daylight",Session.Sun);
             var effects=Session.Weather;
             material.SetVector("_Town",new Vector4(effects.X,effects.Y,effects.Z,effects.W));
+            material.SetFloat("_HomePower",Session.HomePower);
             material.SetFloat("_Wind",Session.AnimationTime);
             var view=Session.Camera;
             eye.transform.position=Convert(view.Eye);

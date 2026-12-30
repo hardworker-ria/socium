@@ -31,7 +31,7 @@ namespace Socium
             bool late=shop.Active && w.Tick>shop.Due;
             Panel(13,y,253,237);
             ui.Label("СТОЛ  /  ЗАКАЗ "+(shop.Sold+1),26,y+12,13,Gold,true);
-            ui.Label((shop.Active?shop.Revenue(w.Tick):shop.Price)/100+" руб.",184,y+10,15,Ink,true);
+            ui.Label(shop.Furnish?"−90 руб.":((shop.Active?shop.Revenue(w.Tick):shop.Price)/100+(w.District?.Ad==true?50:0))+" руб.",184,y+10,15,Ink,true);
             if(!shop.Active)
             {
                 ui.Label("3 доски   ·   20 мин 50 сек",26,y+40,14,Ink);
@@ -39,8 +39,8 @@ namespace Socium
             }
             else
             {
-                ui.Label("Срок сдачи",26,y+39,14,Ink,true);
-                ui.Label(Rules.Time(shop.Due),196,y+39,14,late?Orange:Muted,true);
+                ui.Label(shop.Furnish?"В зал ожидания":"Срок сдачи",26,y+39,14,Ink,true);
+                if(!shop.Furnish) ui.Label(Rules.Time(shop.Due),196,y+39,14,late?Orange:Muted,true);
                 ui.Label(worker==null?"Нужен свободный работник":worker.FirstName+"   /   "+Task(worker),26,y+66,13,Muted);
                 for(int i=1;i<=5;i++)
                 {
@@ -48,7 +48,7 @@ namespace Socium
                     ui.Rect(x,y+94,42,5,i<(int)shop.Step?Gold:Mint);
                     if(i==(int)shop.Step) ui.Rect(x,y+94,42*(.12f+.88f*(worker?.Doing!=null?(float)worker.Doing.Elapsed/worker.Doing.Duration:0)),5,Gold);
                 }
-                ui.Label(late?"Срок истёк. Цена снижена.":"Осталось "+((shop.Due-w.Tick)/60)+" мин.    /    "+w.Find(shop.Lead).FirstName+" ведёт",26,y+104,12,late?Orange:Muted);
+                ui.Label(shop.Furnish?"Оплата при установке":late?"Срок истёк. Цена снижена.":"Осталось "+((shop.Due-w.Tick)/60)+" мин.    /    "+w.Find(shop.Lead).FirstName+" ведёт",26,y+104,12,late?Orange:Muted);
             }
             if(Button(shop.Active?"Назначить на этап":"Взять заказ",23,y+128,232,34,true))
                 Send(shop.Active?Order.Assign:Order.Contract);
@@ -133,7 +133,8 @@ namespace Socium
                 string result=sleeper!=null?sleeper.FirstName+"   /   Под шумом "+sleeper.Doing.Noise+" сек.":
                     last!=null?last.FirstName+"   +"+last.LastGain+" сил"+(last.LastLoss>0?"   Пила "+Rules.Time(last.LastNoise)+"  −"+last.LastLoss:""):"Изолируйте кровать от верстака";
                 ui.Label(result,x+14,y+61,13,Muted);
-                if(last!=null && last.Upset(p.Id,w.Tick)) ui.Label("ПКМ по жителю, чтобы извиниться",x+14,y+77,12,Orange);
+                if(w.District!=null && p.LastCold>0) ui.Label("Из-за холода −"+p.LastCold+" сил",x+14,y+78,12,Orange);
+                if(p.LastCold==0 && last!=null && last.Upset(p.Id,w.Tick)) ui.Label("ПКМ по жителю, чтобы извиниться",x+14,y+77,12,Orange);
                 if(Button(w.Doors.Contains(new Edge(new Cell(12,12),true))?"Показать зоны шума":"Перегородка   /   5 досок",x+12,y+93,249,33,Tool==Order.Partition,13))
                 {
                     if(w.Doors.Contains(new Edge(new Cell(12,12),true))) { acoustics=!acoustics; Roof=false; }

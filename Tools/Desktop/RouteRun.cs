@@ -21,7 +21,12 @@ internal static partial class Program
         }
         void Clip(int count)
         {
-            if(frame==null) { Until((int)(w.Tick-d.Start)+count); return; }
+            if(frame==null)
+            {
+                Until((int)(w.Tick-d.Start)+count-1);
+                game.Frame(input,ui,.05f);
+                return;
+            }
             for(int i=0;i<count;i++) { game.Frame(input,ui,.05f); frame(); }
         }
         void Press(string caption,bool member=false)
@@ -113,6 +118,21 @@ internal static partial class Program
         Clip(38);
         capture?.Invoke("aboard");
         if(d.Service!=Service.Running || d.Seats<6 || !d.Lit || !d.Board) throw new Exception(d.Result);
+        if(capture!=null)
+        {
+            Press("Дом");
+            Press("Утеплить дом");
+            Press("К спальне");
+            Until(18010);
+            if(!d.Insulated) throw new Exception("Пропущено утепление");
+            Press("Показать сеть");
+            capture("winter");
+            Press("Показать сеть");
+            Press("До 08:00");
+            for(int i=0;i<100 && game.Waiting;i++) game.Frame(input,ui,.05f);
+            if(!d.Dividend || w.Balance!=14000) throw new Exception("Пропущена утренняя выплата");
+            capture("morning");
+        }
         Console.WriteLine($"ROUTE OK {d.Result} · {w.Processed.Count} команд");
     }
 }

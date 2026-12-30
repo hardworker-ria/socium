@@ -8,7 +8,7 @@ namespace Socium
         const uint Sea=0x9cbeb3ff, Clay=0xa44930ff;
         int townTab;
         bool profile;
-        static readonly string[] Tabs={"Зал","Запасы","Люди","Заказ"};
+        static readonly string[] Tabs={"Зал","Запасы","Люди","Заказ","Дом"};
         static readonly Repair[][] Pages={
             new[]{Repair.Sign,Repair.Glazing,Repair.Stove,Repair.Fuel,Repair.Light,Repair.Generator},
             new[]{Repair.Salvage,Repair.SplitLogs,Repair.Posters,Repair.Escort,Repair.Tea,Repair.Kitchen}
@@ -89,20 +89,26 @@ namespace Socium
             else
             {
                 ui.Label(d.Settled?d.Dividend?"Утренние новости":"Проверка завершена":"На связи в "+Rules.Time(d.Start+expires),26,y+10,15,Gold,true);
-                ui.Wrap(d.Settled && !d.Dividend?d.Result:d.News,26,y+35,292,13,Ink,3);
-                string tip=d.Settled?d.Dividend?"Следующая смена в 16:00":"Утренний рейс в 08:00":
+                ui.Wrap(d.Settled && !d.Dividend && d.Elapsed(w.Tick)<18000?d.Result:d.News,26,y+35,292,13,Ink,3);
+                string tip=d.Settled?d.Dividend?"Следующая смена в 16:00":d.Elapsed(w.Tick)>=18000?"Утренний рейс в 08:00":"В 21:00 мороз. Проверьте раздел «Дом».":
                     !d.Board?"Верните знак. Детали ищите в запасах.":!d.Heater?"Сложите печь. Пассажиры идут с 17:38.":
                     !d.Fire(w.Tick)?"Дров хватит на 50 игровых минут.":!d.Lit?"Проверьте фонарь и электросеть.":
                     d.Kiosk?$"Киоску нужно два стола. Сдано {w.Shop.Sold-d.StartSold}.":"Ниже 12 °C пассажиры мёрзнут.";
                 ui.Label(tip,26,y+93,12,Sea,true);
             }
             y=next;
-            for(int i=0;i<Tabs.Length;i++) if(Button(Tabs[i],13+80*i,y,78,32,i==townTab,13)) townTab=i;
+            for(int i=0;i<Tabs.Length;i++) if(Button(Tabs[i],13+64*i,y,62,32,i==townTab,12)) townTab=i;
             y+=37;
-            if(townTab==3)
+            if(townTab==4) House(y);
+            else if(townTab==3)
             {
                 ShopPanel(y);
-                ui.Label(d.Ad?"Доплата киоска 50 руб. за стол":"",26,y+242,13,Gold,true);
+                if(w.Shop.InHall)
+                {
+                    if(Button("Продать из зала",13,y+240,148,27,false,12)) Send(Order.Resell);
+                    if(Button("Разобрать   +2 дос.",165,y+240,166,27,false,12)) Send(Order.TownWork,index:(int)Repair.Reclaim);
+                }
+                else if(Button("Стол в зал  /  90 руб.   +18 тепла с дороги",13,y+240,318,27,false,12)) Send(Order.Furnish);
             }
             else if(townTab==2) PassengerPanel(y);
             else JobList(y);
@@ -114,6 +120,67 @@ namespace Socium
             else Brigade();
         }
 
+        double Temperature(Cell at)
+        {
+            foreach(var air in State.Air) if(ViewMap.SameRoom(air.Anchor,at)) return air.Celsius;
+            return State.District.Outdoor(State.Tick);
+        }
+        void House(float y)
+        {
+            var w=State;
+            var d=w.District;
+            var circuit=d.Circuit;
+            Panel(13,y,318,263);
+            var t=Temperature(w.Bed);
+            ui.Label($"Спальня   {t:0.0} °C",25,y+9,15,t<16?Orange:Sea,true);
+            ui.Label($"Снаружи   {d.Outdoor(w.Tick)} °C",195,y+10,13,Muted);
+            ui.Label((circuit.Reserve?"Резерв":"Сеть")+$"   {circuit.Used} / {circuit.Supply} Вт",25,y+35,13,Ink,true);
+            ui.Label(circuit.Radiator?"Батарея греет":"Нет обогрева",202,y+35,13,circuit.Radiator?Sea:Orange,true);
+            if(Button("Сначала фонарь",23,y+60,146,29,!d.HomeFirst,12)) Send(Order.PowerPriority,index:0);
+            if(Button("Сначала дом",174,y+60,146,29,d.HomeFirst,12)) Send(Order.PowerPriority,index:1);
+            ui.Label("Фонарь 320 Вт   /   Обогрев 2600 Вт",26,y+96,12,Muted);
+            void RepairHome(Repair job,float top,string price,bool ready)
+            {
+                var spec=Tasks.Get(job);
+                var worker=w.Assigned(job);
+                var issue=World.JobError(w,spec);
+                if(Button("",23,y+top,297,29))
+                {
+                    if(worker!=null) Focus(worker.Next);
+                    else if(ready) Focus(job==Repair.Radiator?w.Bed:spec.Site);
+                    else if(issue!=null) Tell(issue);
+                    else Send(Order.TownWork,index:(int)job);
+                }
+                ui.Label(spec.Name,30,y+top+5,13,ready?Sea:Ink,true);
+                ui.Label(worker?.FirstName??(ready?"Готово":price),220,y+top+6,12,Gold);
+            }
+            RepairHome(Repair.GridRepair,120,"1 деталь",d.LineFixed);
+            RepairHome(Repair.Insulate,153,"3 доски",d.Insulated);
+            RepairHome(Repair.Radiator,186,"К кровати",d.HeaterAt==w.Bed);
+            if(Button("К спальне",23,y+222,113,30,false,13)) { Focus(w.Bed); Roof=false; }
+            if(Button("Показать сеть",141,y+222,179,30,showGrid,13)) showGrid=!showGrid;
+        }
+        bool showGrid;
+        void GridOverlay()
+        {
+            if(!showGrid || State.District==null || townTab!=4) return;
+            var d=State.District;
+            var power=d.Circuit;
+            void Edge(Cell a,Cell b,bool enabled)
+            {
+                var start=Project(a.X+.5f,.77f,a.Z+.5f)/ui.Scale;
+                var end=Project(b.X+.5f,.77f,b.Z+.5f)/ui.Scale;
+                var color=enabled?Sea:Orange;
+                ui.Line(start.X,start.Y,end.X,end.Y,5,Green);
+                ui.Line(start.X,start.Y,end.X,end.Y,2,color);
+                ui.Dot(start.X,start.Y,6,color);
+                ui.Dot(end.X,end.Y,6,color);
+            }
+            var feeder=new Cell(26,12);
+            Edge(District.Substation,feeder,power.Supply>0);
+            Edge(feeder,District.Lamp,power.Street && !d.Battery);
+            Edge(feeder,d.HeaterAt,power.Radiator);
+        }
         void JobList(float y)
         {
             var w=State;
@@ -131,7 +198,7 @@ namespace Socium
                     Repair.Generator=>d.LineFixed||d.Backup,Repair.Salvage=>d.Lots>=3,Repair.Posters=>d.Printed>=2,
                     Repair.SplitLogs=>d.WoodLoads>=4,Repair.Escort=>d.Escorted||d.Cab,_=>false };
                 string detail=job switch { Repair.Salvage=>"+4 дос.  +1 дет.",Repair.SplitLogs=>"+5 дос.",Repair.Escort=>"с 18:06",
-                    Repair.Tea=>"22 р.  +36",Repair.Kitchen=>"20 р.  +5",Repair.Posters=>"17 р.  +1",
+                    Repair.Tea=>w.Shop.InHall?"22 р.  +60":"22 р.  +36",Repair.Kitchen=>"20 р.  +5",Repair.Posters=>"17 р.  +1",
                     Repair.Stove=>"2 дос.  45 р.",Repair.Fuel=>"2 дос.  50 мин",_=>spec.Boards>0?"2 дос.":"1 дет." };
                 float top=y+32+row++*32;
                 bool click=Button("",22,top,300,29);
@@ -163,10 +230,10 @@ namespace Socium
             {
                 var q=State.Find(r.Id);
                 float top=y+31+27*n++;
-                string status=q.Owner==1?"Нанят":r.Left?"Ушёл":d.Settled?r.Boarded?d.Elapsed(State.Tick)<District.Departure+670?"Посадка":"Уехал":"Домой":
+                string status=q.Owner==1?"Нанят":q.Away?"В городе":r.Left?"Ушёл":d.Settled?r.Boarded && d.Elapsed(State.Tick)<District.Departure+670?"Посадка":q.At==r.Home?"Дома":"Домой":
                     r.Arrived?r.Warmth<30?"Мёрзнет":d.Ready(r)?"Едет":"Сомнения":
                     q.Doing?.Kind==Order.Commute && q.Doing.Stage==1?"В пути":r.Id==9 && !d.Escorted && !d.Cab?"Ждёт вас":Rules.Time(d.Start+r.Leaves);
-                if(Button("",22,top,218,25)) Focus(q.At);
+                if(Button("",22,top,218,25)) { if(q.Away) Tell(q.FirstName+" вернётся утром в 08:00."); else Focus(q.At); }
                 ui.Label(q.FirstName,28,top+4,13,Ink,true);
                 ui.Label(status,97,top+4,12,d.Ready(r)?Sea:Muted);
                 ui.Label(r.Arrived && !r.Left?r.Warmth+"%":"",188,top+4,12,r.Warmth<30?Orange:Ink);

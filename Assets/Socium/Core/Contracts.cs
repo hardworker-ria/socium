@@ -32,7 +32,7 @@ namespace Socium
     }
 
     public enum Order { None, Walk, Eat, Sleep, Stop, Resume, Drop, Promote, Build, Remove, MoveBed, Accept, Decline, Outfit, Buy, Help, Plan, Haul, Work,
-        Contract, Assign, Priority, Quiet, Timber, Talk, Production, Line, Room, Portal, Partition, Cover, PickFruit, Break, Contribute, Apologize, PaidHelp, Postpone, TownWork, Answer, Commute, Restock }
+        Contract, Assign, Priority, Quiet, Timber, Talk, Production, Line, Room, Portal, Partition, Cover, PickFruit, Break, Contribute, Apologize, PaidHelp, Postpone, TownWork, Answer, Commute, Restock, PowerPriority, Furnish, Resell }
     public enum Phase { Waiting, Walking, Using }
     public enum Reply { Upcoming, Open, Promised, Refused, Kept, Broken }
 
@@ -85,7 +85,7 @@ namespace Socium
         public List<Cell> Tiles = new List<Cell>();
         public bool Covering => Tiles.Count>0;
         public int Units => Covering ? Rules.RoofCost(Tiles.Count) : Project ? 1 + (Remaining?.Count ?? 0) : 0;
-        public int Partner, Noise, Draft, Source;
+        public int Partner, Noise, Draft, Source, Chill;
         public Repair Repair;
         public int Stage;
         public bool Apology;
@@ -99,7 +99,7 @@ namespace Socium
     {
         public int Id, Owner = 1, Style, Outfit, Satiety, Energy, Comfort = 76, Social = 66;
         public int Hair, Skill, Age, Empathy = 65;
-        public int Priority = 1, LastLoss, LastGain;
+        public int Priority = 1, LastLoss, LastGain, LastCold;
         public long Wallet, InspiredUntil, LastNoise, RestUntil, NextBreak;
         public int WorkRate(long tick) => (Energy < 60 ? 65 : 100) + (InspiredUntil > tick ? 25 : 0);
         public List<Bond> Bonds = new List<Bond>();
@@ -110,7 +110,7 @@ namespace Socium
         public string Name, Job, Thought;
         public Cell At, Next;
         public int Stride, Facing = 2;
-        public bool Autonomous = true, Blocked;
+        public bool Autonomous = true, Blocked, Away;
         public long DecideAt, ChangedAt;
         public Activity Doing;
         public List<Command> Queue = new List<Command>();
@@ -177,7 +177,7 @@ namespace Socium
                 return count;
             }
         }
-        public int Funds => Balance - Rules.WallPrice*Projects - Held(1);
+        public int Funds => Balance - Rules.WallPrice*Projects - Held(1) - (Shop?.WagesHeld??0);
         public int AvailableWood => Planks - Projects - Held(0) - (Shop?.Reserved == true ? Workshop.Wood : 0);
         public Workshop Shop;
         public List<Cell> Cover = new List<Cell>();
@@ -207,7 +207,7 @@ namespace Socium
 
     public static class Rules
     {
-        public const int Format = 1, Content = 1, Protocol = 6, Size = 24, Steps = 13;
+        public const int Format = 1, Content = 1, Protocol = 7, Size = 24, Steps = 13;
         public static int RoofCost(int tiles) => (tiles+3)/4;
         public const int WallPrice = 1500, FoodPrice = 2300;
         public static readonly Cell Seat=new Cell(16,7), Orchard=new Cell(6,7);

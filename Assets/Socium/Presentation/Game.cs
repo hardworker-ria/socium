@@ -44,6 +44,7 @@ namespace Socium
                 return v;
             }
         }
+        public float HomePower => State.District==null || State.District.Circuit.Radiator?1:0;
         public Vector4 Weather => State.District==null?Vector4.Zero:new Vector4(1,State.District.Rain(State.Tick)?1:0,
             State.District.Lit?1:0,State.District.Fire(State.Tick)?1:0);
         public string Message = "";
@@ -80,10 +81,11 @@ namespace Socium
                 if(client?.Ready!=true) return Server.Grid;
                 if(guestState!=State || guestVersion!=State.MapVersion || (Tool!=Order.None && guestTick!=State.Tick))
                 {
+                    if(guestState!=State || guestVersion!=State.MapVersion) guestMap=new Map(State);
+                    else guestMap.Rebuild();
                     guestState=State;
                     guestVersion=State.MapVersion;
                     guestTick=State.Tick;
-                    guestMap=new Map(State);
                 }
                 return guestMap;
             }
@@ -114,7 +116,7 @@ namespace Socium
         void Local(WorldState initial)
         {
             Server = new World(initial);
-            profile=false;
+            profile=showGrid=false;
             townTab=0;
             Camera=initial.District==null?new Orbit():Street();
             instant=initial.Training;
@@ -155,8 +157,9 @@ namespace Socium
                 Version = Menu!=Order.None && Menu==kind ? menuVersion :
                     answer ? State.Roof.Version :
                     kind == Order.Sleep || kind == Order.MoveBed ? State.BedVersion : State.AppleVersion };
-            if(kind==Order.Assign || kind==Order.Contract)
+            if(kind==Order.Assign || kind==Order.Contract || kind==Order.Furnish || kind==Order.Resell)
                 c.Version=Menu==kind?menuVersion:State.Shop.Revision;
+            if(kind==Order.PowerPriority && State.District!=null) c.Version=State.District.ElectricalVersion;
             if(kind==Order.Answer && State.District!=null) c.Version=(int)State.District.Revision;
             if(kind==Order.MoveBed) c.Index=BedRotation;
             if(kind==Order.Contribute) c.Version=(int)Selected.Wallet;
@@ -336,7 +339,7 @@ namespace Socium
                 Vector2.Distance(Project(x,y,z),input.Mouse)<Math.Max(19,r*viewport.Y/Camera.Height);
             foreach (var p in State.People)
             {
-                if (p.Doing?.Kind==Order.Sleep && p.Doing.Phase==Phase.Using) continue;
+                if (p.Away || p.Doing?.Kind==Order.Sleep && p.Doing.Phase==Phase.Using) continue;
                 if (Hit(p.X,1.31f,p.Z,.464f) || Hit(p.X,.668f,p.Z,.48f))
                 {
                     if((input.Right || p.Owner!=1) && p.Id!=PersonId)

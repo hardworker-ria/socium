@@ -3,7 +3,7 @@ using System.Collections.Generic;
 
 namespace Socium
 {
-    public enum Repair { None, Salvage, Sign, Light, Glazing, Stove, Fuel, Tea, Posters, Generator, Escort, SplitLogs, Kitchen }
+    public enum Repair { None, Salvage, Sign, Light, Glazing, Stove, Fuel, Tea, Posters, Generator, Escort, SplitLogs, Kitchen, GridRepair, Insulate, Radiator, Reclaim }
     public enum Service { Undecided, Running, Bypassed }
 
     public sealed class Passenger
@@ -62,6 +62,10 @@ namespace Socium
         }
         public List<Passenger> Neighbours=new List<Passenger>();
         public bool Ad, Battery, Cab;
+        public bool HomeFirst, Insulated, Mounted;
+        public Cell HeaterAt=new Cell(8,14);
+        public int ElectricalVersion;
+        public Power Circuit => new Power(this);
         public int WoodLoads;
         public long Start=First, FireUntil, Revision, LastChange, LastHeat;
         public int Chapter, Answer=-1, Parts, Lots, Reputation, Tea, Printed, StartSold, Seats, Days, Routes;
@@ -70,8 +74,14 @@ namespace Socium
         public Service Service;
         public long Elapsed(long tick) => tick-Start;
         public bool Rain(long tick) => tick-Start>=3600 && tick-Start<13500;
-        public bool Lit => Battery || Light && (!Outage || Backup || LineFixed);
-        public int Outdoor(long tick) => Rain(tick) ? 3 : tick-Start>=13500 ? 5 : 10;
+        public bool Lit => Circuit.Street;
+        public int Outdoor(long tick)
+        {
+            long t=tick-Start;
+            if(t>=18000 && t<50400) return -6;
+            if(t>=50400) return 7;
+            return Rain(tick)?3:t>=13500?1:10;
+        }
         public int Inside
         {
             get { int total=0; foreach(var r in Neighbours) if(r.Arrived && !r.Left) total++; return total; }
@@ -112,7 +122,11 @@ namespace Socium
             new TaskSpec(Repair.Generator,"Подключить резерв",District.Substation,740,parts:1,skill:4),
             new TaskSpec(Repair.Escort,"Встретить Галину",new Cell(47,24),340,skill:3),
             new TaskSpec(Repair.SplitLogs,"Наколоть дров",District.Forest,600,skill:0),
-            new TaskSpec(Repair.Kitchen,"Испечь пироги",District.Bakery,510,rubles:20,skill:1)
+            new TaskSpec(Repair.Kitchen,"Испечь пироги",District.Bakery,510,rubles:20,skill:1),
+            new TaskSpec(Repair.GridRepair,"Чинить линию",new Cell(31,22),810,parts:1,skill:4),
+            new TaskSpec(Repair.Insulate,"Утеплить дом",new Cell(13,11),620,3,skill:2),
+            new TaskSpec(Repair.Radiator,"Перенести радиатор",new Cell(10,12),310,skill:4),
+            new TaskSpec(Repair.Reclaim,"Разобрать стол",Workshop.Serving,280,skill:0)
         };
         public static TaskSpec Get(Repair job) => All[(int)job-1];
     }

@@ -15,6 +15,8 @@ namespace Socium
         {
             var q=State.Find(other);
             if(q==null || p==q || q.Owner!=1 && State.District?.Rider(other)==null) return "Нужен собеседник";
+            if(q.Away || q.Owner==2 && State.District.Rider(other).Boarded && State.District.Elapsed(State.Tick)<57600)
+                return "Пассажир вернётся в восемь утра";
             if((p.Doing!=null && p.Doing.Kind!=Order.Break) || (q.Doing!=null && q.Doing.Kind!=Order.Break)
                 || q.Stride>0 || p.Queue.Count+q.Queue.Count>0)
                 return "Поговорите, когда оба освободятся";

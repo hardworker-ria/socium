@@ -54,6 +54,7 @@ vec3 evening(vec3 c,vec3 p,float day) {
     return c*mix(night,vec3(1.),day);
 }
 uniform vec4 town; // district, evening rain, station lamp, stove
+uniform float homePower;
 uniform vec2 traffic; // bus, clock
 float pool(vec3 p,vec3 at,float radius) {
     vec3 delta=(p-at)/radius;
@@ -82,7 +83,7 @@ vec3 blockPrint(vec3 base,vec3 p,vec3 n,float lit,float ndl,float shade) {
     c=mix(c,vec3(dot(c,vec3(.27,.57,.16))),.128+.056*wet);
     c=vec3(.041,.054,.075)+max(vec3(0.),c-.087)*1.05;
     c+=vec3(.044,.045,.045)*(1.-day)*smoothstep(.2,.8,p.y);
-    float glow=pool(p,vec3(10.,1.4,14.),2.1)*.84;
+    float glow=pool(p,vec3(11.9,1.4,13.7),2.72)*homePower*1.14;
     if(!outside && town.w>.0) {
         float fire=pool(p,vec3(24.5,.84,11.02),1.96)*(1.12+.071*sin(traffic.y*9.));
         glow+=fire;

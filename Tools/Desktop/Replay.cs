@@ -41,8 +41,14 @@ internal static unsafe partial class Program
             game.Camera.Angle=start.Angle+(angle-start.Angle)*t;
             game.Camera.Tilt=start.Tilt+(tilt-start.Tilt)*t;
         }
+        int nextRain=0;
         void Output()
         {
+            if(game.RainLevel>0 && frame>=nextRain)
+            {
+                cues.WriteLine($"{frame}\tShower\t{game.RainLevel.ToString(CultureInfo.InvariantCulture)}");
+                nextRain=frame+160;
+            }
             if(dry) return;
             Render(game,ui);
             var shot=LoadImageFromScreen();

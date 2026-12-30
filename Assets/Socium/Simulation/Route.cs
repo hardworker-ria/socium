@@ -8,7 +8,7 @@ namespace Socium
         {
             var d=w.District;
             if(d==null) return w.Air.Count==0;
-            if(w.Shop==null || w.Pies<0 || w.Spares<0 || (uint)d.Chapter>=RouteStories.Scenes.Length ||
+            if(w.Shop==null || !w.Inside(d.HeaterAt) || w.Pies<0 || w.Spares<0 || (uint)d.Chapter>=RouteStories.Scenes.Length ||
                 d.Answer < -1 || d.Answer>1 || !Enum.IsDefined(typeof(Service),d.Service) ||
                 d.Start<0 || d.Start>w.Tick || d.Elapsed(w.Tick)>=86400 || d.Neighbours.Count!=7) return false;
             var ids=new System.Collections.Generic.HashSet<int>();
@@ -146,9 +146,11 @@ namespace Socium
             if(t>=86400) { NextDay(d); return; }
             if(d.Settled)
             {
+                if(t==18000) Bulletin("Мороз −6 °C. У кровати "+Climate.At(State.Bed).ToString("0.0")+" °C. Проверьте питание и утепление.");
                 if(t>=57600 && !d.Dividend)
                 {
                     d.Dividend=true;
+                    d.Outage=false;
                     if(d.Service==Service.Running)
                     {
                         Income("route/"+d.Start,140,"Утренний рейс");
@@ -201,8 +203,8 @@ namespace Socium
                 foreach(var r in d.Neighbours) if(!District.InHall(State.Find(r.Id).At)) r.Arrived=false;
                 bool bad=d.Kiosk && State.Shop.Sold-d.StartSold<2;
                 if(bad) d.Reputation-=2;
-                if(State.Roof.State==Reply.Kept) d.Rider(3).Support+=2;
-                else if(State.Roof.State==Reply.Broken) d.Rider(3).Support-=2;
+                if(d.Days==0 && State.Roof.State==Reply.Kept) d.Rider(3).Support+=2;
+                else if(d.Days==0 && State.Roof.State==Reply.Broken) d.Rider(3).Support-=2;
                 d.Seats=d.CountReady();
                 bool won=d.Board && d.Lit && d.Seats>=4;
                 d.Service=won?Service.Running:Service.Bypassed;
@@ -234,6 +236,7 @@ namespace Socium
             d.Seats=d.Lots=d.WoodLoads=d.Printed=d.Tea=0;
             d.StartSold=State.Shop.Sold;
             d.Reputation=d.Service==Service.Running?1:0;
+            d.LineFixed=false;
             d.Battery=d.Kiosk=d.Outage=d.Ad=d.Cab=d.Escorted=d.Dividend=false;
             d.Service=Service.Undecided;
             d.Result="";

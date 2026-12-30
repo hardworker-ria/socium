@@ -60,6 +60,7 @@ namespace Socium
         public static float BusPosition(WorldState w)
         {
             long t=w.Tick-w.District.Start-District.Departure;
+            if(w.District.Service==Service.Running && t>1220) t=w.Tick-w.District.Start-57600;
             if(t < -125 || t>1220) return -50;
             if(w.District.Service==Service.Bypassed) return t<400?21.7f+t*.232f:-50;
             if(t<=0) return 21.7f+t*.232f;
@@ -102,12 +103,25 @@ namespace Socium
             if(bus>-49) Vehicle(bus,3.554f,true);
             long truck=(ticks+94)%2040;
             if(truck<527) Vehicle(-6+truck*.246f,1.155f,false);
+            var heater=d.HeaterAt;
+            if(d.Mounted)
+            {
+                var place=heater==w.Bed?Y(w.BedDirection*HalfPi):M.Identity;
+                Put("Radiator",Y(HalfPi)*T(.467f,.05f,0)*place*T(heater.X+.5f,0,heater.Z+.5f));
+            }
+            else Put("Radiator",8.22f,.054f,14.31f,HalfPi);
             Put("StationFloor",23,0,10);
             if(game.Roof) Put("StationRoof",23,0,10);
             for(int i=0;i<7;i++)
             {
                 var cell=District.Seat(i);
                 Put("StationSeat",cell.X+.5f,.024f,cell.Z+.5f,cell.Z==8?MathF.PI:0);
+            }
+            if(w.Shop.InHall)
+            {
+                Put("OrderTable",20.54f,.044f,11.44f);
+                Put("Cup",20.42f,.789f,11.34f);
+                Put("Cup",20.81f,.789f,11.49f);
             }
             Put("StationClock",22.48f,1.858f,11.883f);
             Put("ClockHand",Z(-w.Tick*MathF.PI/1800)*T(22.48f,1.858f,11.774f));
