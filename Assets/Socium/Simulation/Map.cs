@@ -46,6 +46,7 @@ namespace Socium
             Order.Help => Rules.Gate, _ => at
         };
         public bool Usable(Order kind) =>
+            kind == Order.PickFruit ? !Closed(Edge.Between(Rules.Orchard,Rules.Orchard.Offset(1,0))) :
             kind == Order.Production ? !Closed(Edge.Between(Workshop.Station,Workshop.Bench)) :
             kind != Order.Eat && kind != Order.Sleep ||
             !Closed(Edge.Between(Use(kind, default), kind == Order.Eat ? Rules.Table : w.Bed));
@@ -104,6 +105,7 @@ namespace Socium
             if(w.Shop!=null && (e.Equals(Edge.Between(Workshop.Station,Workshop.Bench)) || e.Equals(Edge.Between(w.Bed,Use(Order.Sleep,default)))
                 || e.Equals(Edge.Between(Rules.Table,Use(Order.Eat,default))) || e.Equals(Edge.Between(Rules.Depot,Rules.Depot.Offset(0,-1)))))
                 return "Перекрыт доступ к предмету";
+            if(w.Shop!=null && e.Equals(Edge.Between(Rules.Seat,Rules.Seat.Offset(0,1)))) return "Мешает скамейка";
             if (e.Equals(Edge.Between(w.Bed, w.Bed.Offset(0,1)))) return "Мешает кровать";
             foreach (var p in w.People)
                 if (p.Stride > 0 && Edge.Between(p.At,p.Next).Equals(e)) return "Здесь проходит человек";

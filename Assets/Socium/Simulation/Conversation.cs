@@ -4,15 +4,24 @@ namespace Socium
 {
     public sealed partial class World
     {
-        string Talk(Person p,int other)
+        static Bond Relationship(Person who,int other)
+        {
+            var bond=who.Bonds.Find(x=>x.Id==other);
+            if(bond==null) who.Bonds.Add(bond=new Bond { Id=other });
+            return bond;
+        }
+
+        string Talk(Person p,int other,bool apology=false)
         {
             var q=State.Find(other);
             if(q==null || p==q || q.Owner!=1) return "Нужен собеседник";
-            if(p.Doing!=null || q.Doing!=null || q.Stride>0 || p.Queue.Count+q.Queue.Count>0)
+            if(p.Doing!=null && p.Doing.Kind!=Order.Break || q.Doing!=null && q.Doing.Kind!=Order.Break || q.Stride>0 || p.Queue.Count+q.Queue.Count>0)
                 return "Поговорите, когда оба освободятся";
             if(q.Energy<=25 || q.Satiety<=20) return q.FirstName+" просит сначала дать отдохнуть и поесть";
-            if(q.RestUntil>State.Tick || p.RestUntil>State.Tick) return "Недавно уже говорили. Нужно время";
-            if(q.Trust(p.Id)+p.Empathy/2<47) return "Пока нет доверия";
+            if(apology && !q.Upset(p.Id,State.Tick)) return "Обиды за шум уже нет";
+            if(!apology && q.Upset(p.Id,State.Tick)) return q.FirstName+" всё ещё сердится из-за пилы. Сначала извинитесь.";
+            if(!apology && (q.RestUntil>State.Tick || p.RestUntil>State.Tick)) return "Недавно уже говорили. Нужно время";
+            if(!apology && q.Trust(p.Id)+p.Empathy/2<47) return "Пока нет доверия";
             Cell spot=default;
             int min=int.MaxValue;
             foreach(var dir in Rules.Directions)
@@ -27,9 +36,11 @@ namespace Socium
             void Invite(Person a,Person b,Cell target)
             {
                 a.Doing=new Activity { Kind=Order.Talk, Partner=b.Id, Target=target, Duration=120,
-                    Lease=State.Tick+900, Phase=Phase.Walking, Why="Поддержка",
-                    Cause=Record(a,"Разговор о работе. Собеседник — "+b.FirstName+".") };
+                    Lease=State.Tick+900, Phase=Phase.Walking, Apology=apology, Source=p.Id, Why=apology?"Извинение":"Поддержка",
+                    Cause=Record(a,apology?"Нужно поговорить о шуме в спальне.":"Разговор о работе. Собеседник — "+b.FirstName+".") };
             }
+            EndBreak(p);
+            EndBreak(q);
             Invite(p,q,spot);
             Invite(q,p,q.At);
             return null;
@@ -46,10 +57,24 @@ namespace Socium
             q.Facing=(p.Facing+2)%4;
             b.Elapsed=++a.Elapsed;
             if(a.Elapsed<a.Duration) return;
+            if(a.Apology)
+            {
+                var hurt=p.Id==a.Source?q:p;
+                var source=hurt==p?q:p;
+                var bond=Relationship(hurt,source.Id);
+                bond.Value=Math.Min(100,bond.Value+12);
+                bond.GrudgeUntil=0;
+                long cause=Record(hurt,$"Мы помирились. Доверие к собеседнику {bond.Value}.",bond.Cause,12);
+                Record(source,"За шум удалось извиниться. Включаю тихий режим.",cause);
+                if(State.Shop!=null) State.Shop.Quiet=true;
+                p.Doing=q.Doing=null;
+                Release(p);
+                Release(q);
+                return;
+            }
             void Cheered(Person who,Person by)
             {
-                var bond=who.Bonds.Find(x=>x.Id==by.Id);
-                if(bond==null) who.Bonds.Add(bond=new Bond { Id=by.Id });
+                var bond=Relationship(who,by.Id);
                 bond.Value=Math.Min(100,bond.Value+by.Empathy/10);
                 who.Social=Math.Min(100,who.Social+22);
                 who.InspiredUntil=State.Tick+900;

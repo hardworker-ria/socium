@@ -16,7 +16,9 @@ internal static unsafe partial class Program
     static readonly M flip=M.CreateScale(1,1,-1);
     static readonly Vector4[] ao = new Vector4[24];
     static Font regular,bold;
-    static Texture2D portraits;
+    static Texture2D portraits, noise;
+    static bool economy;
+    static int shadowSize;
     static bool sheet;
     static RenderTexture2D depth;
     static Material lit,shadow;
@@ -69,10 +71,23 @@ internal static unsafe partial class Program
             V min = m.Value.Points.Aggregate(V.Min), max = m.Value.Points.Aggregate(V.Max);
             models.Add(m.Key,(Upload(m.Value),(min+max)*.5f,(max-min).Length()*.5f));
         }
-        depth=LoadRenderTexture(2048,2048);
+        shadowSize=economy?1024:2048;
+        depth=LoadRenderTexture(shadowSize,shadowSize);
+        var grain=GenImageColor(256,256,Color.White);
+        uint seed=717;
+        for(int i=0;i<256*256;i++)
+        {
+            seed=unchecked(seed*1664525u+1013904223u);
+            ((uint*)grain.Data)[i]=(seed>>24)|0xff000000u;
+        }
+        noise=LoadTextureFromImage(grain);
+        UnloadImage(grain);
+        SetTextureFilter(noise,TextureFilter.Bilinear);
+        SetTextureWrap(noise,TextureWrap.Repeat);
         lit=Make("yard");
         shadow=Make("shadow");
         lit.Maps[0].Texture=depth.Texture;
+        lit.Maps[1].Texture=noise;
         contact=GetShaderLocation(lit.Shader,"contact[0]");
         if(!sheet)
         {
@@ -125,14 +140,14 @@ internal static unsafe partial class Program
         int tile=-1;
         foreach (var p in stage.Parts)
         {
-            if(depthOnly && (p.Name=="Patch" || p.Name=="Ground" || p.Name=="Rug" || p.Name=="Mark")) continue;
+            if(depthOnly && (p.Name=="Patch" || p.Name=="Weeds" || p.Name=="Ground" || p.Name=="Rug" || p.Name=="Mark")) continue;
             if(sheet && p.Name.StartsWith("Chest"))
             {
                 if(tile>=0) EndScissorMode();
                 tile++;
                 int scale=depthOnly?0:128;
                 if(scale!=0) BeginScissorMode(tile%8*scale,tile/8*scale,scale,scale);
-                else BeginScissorMode(0,0,2048,2048);
+                else BeginScissorMode(0,0,shadowSize,shadowSize);
             }
             var model=models[p.Name];
             if(!depthOnly)
@@ -198,8 +213,9 @@ internal static unsafe partial class Program
         bool capture=sheet || args.Contains("--record") || args.Contains("--capture") || args.Contains("--check") || args.Contains("--bench");
         int idx=Array.IndexOf(args,"--size");
         int w=idx<0?1440:int.Parse(args[idx+1]), h=idx<0?810:int.Parse(args[idx+2]);
+        economy=args.Contains("--eco");
         if(sheet) { w=1024; h=768; }
-        SetConfigFlags(ConfigFlags.ResizableWindow|ConfigFlags.Msaa4xHint|ConfigFlags.AlwaysRunWindow|
+        SetConfigFlags(ConfigFlags.ResizableWindow|(economy?0:ConfigFlags.Msaa4xHint)|ConfigFlags.AlwaysRunWindow|
                        (capture?ConfigFlags.HiddenWindow:0));
         InitWindow(w,h,"SOCIUM  /  Мастерская");
         SetExitKey(K.Null);
@@ -272,6 +288,11 @@ internal static unsafe partial class Program
                 game.Tool=Order.None;
                 for(int i=0;i<550;i++) game.Frame(frame,ui,.05f);
                 Capture("partition");
+                while(game.State.Projects>0 && game.State.Tick<2500) game.Frame(frame,ui,.2f);
+                game.WaitUntilChange();
+                for(int i=0;i<160 && game.Waiting;i++) game.Frame(frame,ui,.05f);
+                for(int i=0;i<100;i++) game.Frame(frame,ui,.05f);
+                Capture("night");
             }
             else if(args.Contains("--all"))
             {
@@ -323,6 +344,7 @@ internal static unsafe partial class Program
         if(!sheet) UnloadTexture(portraits);
         UnloadFont(regular);
         UnloadFont(bold);
+        UnloadTexture(noise);
         UnloadRenderTexture(depth);
         UnloadShader(lit.Shader);
         UnloadShader(shadow.Shader);

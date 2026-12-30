@@ -49,6 +49,7 @@ namespace Socium
             if(person.Priority==0) return "Сначала разрешите жителю работать";
             if(!Grid.Path(Rules.Depot,Workshop.Station,scratch) || !Grid.Path(Workshop.Station,Rules.Gate,scratch)
                 || !Grid.Usable(Order.Production)) return "Нет прохода со склада к верстаку и воротам";
+            foreach(var member in State.People) EndBreak(member);
             shop.Step=JobStep.PickUp;
             shop.Lead=person.Id;
             shop.Due=State.Tick+1250;

@@ -200,6 +200,13 @@ internal static class Program
         Test("Мастерская через UI 1366",()=>Shift.Controls(1366,768));
         Test("Мастерская через UI 1920",()=>Shift.Controls(1920,1080));
         Test("Мастерская через UI 2560",()=>Shift.Controls(2560,1080));
+        Test("Новый дом, кровля, кровать и снос",Shift.Roof);
+        Test("Сад и вклад в общую кассу",Shift.Household);
+        Test("Сутки автономной жизни, вечер и утро",Shift.TimeOfDay);
+        Test("120 заказов, 40 стартовых составов",Shift.Orders);
+        Test("Разъезд в коридоре с одним карманом",Shift.Corridor);
+        Test("Обида за шум, отказ и извинение",Shift.Grudge);
+        Test("Платный ремонт, перенос и срыв обещания",Shift.Neighbor);
         Console.WriteLine($"Прошло {passed} проверок");
     }
 

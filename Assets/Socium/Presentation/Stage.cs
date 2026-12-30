@@ -114,12 +114,24 @@ namespace Socium
                 else if (part.Name == "Table" || part.Name == "Bench" || part.Name == "Fridge" || part.Name == "Chair")
                     Shade(m.M41,m.M43,.86f);
             }
+            foreach(var cell in w.Cover)
+            {
+                Put("Deck",cell.X+.5f,.014f,cell.Z+.5f);
+                if(game.Roof) Put("Sheet",cell.X+.5f,2.489f,cell.Z+.5f);
+            }
+            if(game.Tool==Order.Cover) foreach(var cell in game.RoofPreview)
+                Put(game.PreviewError==null?"QuietTile":"LoudTile",cell.X+.5f,.064f,cell.Z+.5f);
             foreach (var e in w.Walls)
             {
                 int x=e.At.X, z=e.At.Z;
                 bool side = e.Vertical;
                 bool house = side ? (x==8 || x==15) && z>=11 && z<16 : (z==11 || z==16) && x>=8 && x<15;
                 bool cut = house && !game.Roof && (side ? (x==15 ? eye.X>0 : eye.X<0) : (z==11 ? eye.Z<0 : eye.Z>0));
+                if(!house && !game.Roof)
+                {
+                    var behind=side?(eye.X>0?e.Other:e.At):(eye.Z>0?e.Other:e.At);
+                    if(game.ViewMap.RoomArea(behind)>0) cut=true;
+                }
                 bool window = house && (side ? z==13 : x==9 || x==13);
                 float wx = x+(side?0:.5f), wz = z+(side?.5f:0);
                 Put(cut?"Low":window?"Window":"Wall",wx,0,wz,side?HalfPi:0);
@@ -179,6 +191,11 @@ namespace Socium
             {
                 Actor(p,game,dt);
                 if (p.Doing?.Project!=true) continue;
+                if(p.Doing.Covering)
+                {
+                    foreach(var cell in p.Doing.Tiles) Put("QuietTile",cell.X+.5f,.067f,cell.Z+.5f);
+                    continue;
+                }
                 foreach(var e in p.Doing.Remaining)
                     Put("Ghost",e.At.X+(e.Vertical?0:.5f),.044f,e.At.Z+(e.Vertical?.5f:0),e.Vertical?HalfPi:0);
                 var site=p.Doing.Site;
@@ -223,6 +240,8 @@ namespace Socium
             float x=Blend(v.X,bed.X+.5f,v.Lying), z=Blend(v.Z,bed.Z+.1f,v.Lying);
             float stride=MathF.Sin(v.Cycle)*v.Walking;
             bool production=a?.Kind==Order.Production;
+            bool sitting=use && a.Kind==Order.Break && a.Target==Rules.Seat;
+            float sit=sitting ? Ease(a.Elapsed/17f)*Ease((a.Duration-a.Elapsed)/18f):0;
             bool talking=use && a.Kind==Order.Talk;
             bool working=use && a.Kind==Order.Work;
             bool sawing=production && use && game.State.Shop.Step==JobStep.Saw &&
@@ -237,7 +256,7 @@ namespace Socium
             float breathe=.005f*MathF.Sin(t*2.83f+p.Id);
             float shift=(1-v.Walking)*(.014f*MathF.Sin(.994f*t+p.Id));
             float bob=-.038f*stride*stride;
-            var anchor = T(shift+.022f*stride,bob,0)*X(-v.Lying*HalfPi)*Y(Blend(v.Angle,MathF.PI,v.Lying))*T(x,floor+v.Lying*.788f,z);
+            var anchor = T(shift+.022f*stride,bob-.264f*sit,-.926f*sit)*X(-v.Lying*HalfPi)*Y(Blend(v.Angle,MathF.PI,v.Lying))*T(x,floor+v.Lying*.788f,z);
             var hips=T(0,.841f,0)*anchor;
             var torso=Z(.037f*stride+shift)*Y(-.1f*stride+(sawing?.13f*action:0))*X(lean+(eating?.13f:0))*T(0,breathe,0)*hips;
             var head=M.CreateScale(.671f,.717f,.68f)*X(.034f+.14f*tired+(sawing?.24f:talking?.11f*speech:.033f*MathF.Sin(t*2)))*Y(attention+.07f*stride)*T(0,.688f,0)*torso;
@@ -273,6 +292,8 @@ namespace Socium
                 float down=.736f+bob-.127f*raise;
                 float knee=MathF.Acos(Math.Clamp((down*down+forward*forward-upper*upper-lower*lower)/(2*upper*lower),-1f,1f));
                 float thighAngle=-MathF.Atan2(forward,down)-MathF.Atan2(lower*MathF.Sin(knee),upper+lower*MathF.Cos(knee));
+                thighAngle=Blend(thighAngle,-1.47f,sit);
+                knee=Blend(knee,1.39f,sit);
                 var thigh=X(thighAngle)*T(i*.101f,0,0)*hips;
                 var shin=X(knee)*T(0,-upper,0)*thigh;
                 Put("Thigh"+outfit,M.CreateScale(1,1.129f,1)*thigh);
@@ -283,6 +304,12 @@ namespace Socium
                 float swing=.463f*s-.075f-.93f*reach-.27f*lift;
                 float elbow=-.19f-.63f*reach-1.11f*lift-.15f*MathF.Abs(s);
                 float bend=-i*.65f*reach;
+                if(sitting) { swing=-.53f; elbow=-.72f; }
+                if(use && a.Kind==Order.PickFruit && i>0)
+                {
+                    swing=-2.35f+.42f*speech;
+                    elbow=-.63f;
+                }
                 if(talking) { swing=-.31f+.23f*speech*i; elbow=-.79f-.48f*MathF.Sin(t*3.1f+i); bend=-i*.24f; }
                 if(sawing) { swing=i==1 ? -.78f-.37f*action:-.94f; elbow=i==1 ? -.67f+.21f*action:-.38f; bend=-i*.25f; }
                 if(lifting) { swing=-.77f; elbow=-.48f; }
@@ -293,6 +320,7 @@ namespace Socium
                 Put("Upper"+outfit,M.CreateScale(1,1.125f,1)*arm);
                 Put("Sleeve"+outfit,M.CreateScale(1,1.15f,1)*forearm);
                 Put(i>0?"RightHand":"Hand",hand);
+                if(i==1 && use && a.Kind==Order.PickFruit && a.Elapsed>50) Put("Apple",M.CreateScale(.81f)*hand);
                 if(i==1 && working) Put("Hammer",X(1.34f)*T(0,-.063f,.014f)*hand);
                 if(i==1 && sawing) Put("Saw",X(1.02f+.13f*action)*T(0,-.098f,.023f)*hand);
                 if(i==1 && building && !use) Put("Plank",X(-.42f)*T(.06f,-.05f,.04f)*hand);

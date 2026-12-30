@@ -469,6 +469,11 @@ for j in range(9):
         post(point2,tip,.024,'bark',.009,n=5)
         point1=point2
         a+=.441
+model('Deck')
+for i in range(5): box((0,.006,(i-2)*.2),(.995,.048,.196),['957452','997b5e','866449'][i%3],.005)
+model('Sheet')
+box((0,0,0),(1,.073,1),'505859',.006)
+for i in range(8): box(((i-3.5)*.125,.038,0),(.056,.026,1),'686f6f',.004)
 model('Metre')
 box((0,.5,0),(1,1,1),'white',0)
 

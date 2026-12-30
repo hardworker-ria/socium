@@ -22,6 +22,7 @@ namespace Socium
                 return;
             }
             if (r.Scheduled || (State.Tick - r.Due) % 40 != 0) return;
+            EndBreak(p);
             if (p.Doing != null || p.Queue.Count > 0 || !p.Autonomous)
                 r.Outcome = "Другие планы мешают выйти к соседу.";
             else
@@ -41,17 +42,25 @@ namespace Socium
             if (!yes) r.Trust -= 3;
             r.Outcome = (auto ?  "Решение без вмешательства. " : "") + (yes ? "Помогу в " + Rules.Time(r.Due) + "." :
                 "Не смогу. Доверие Михаила −3.");
+            if(r.Fee>0) r.Outcome+=" Михаил заплатит 80 руб. после ремонта.";
             r.Cause = Record(p,r.Outcome,r.Cause,yes ? 0 : -3);
         }
 
         void ResolveRoof(Person p, bool success)
         {
             var r = State.Roof;
-            r.Trust += success ? 12 : -10;
+            int trust=success?(r.Fee>0?4:12):-10;
+            r.Trust+=trust;
+            if(success && r.Fee>0)
+            {
+                p.Wallet+=r.Fee;
+                State.Ledger.Add(new Transfer { Operation=r.Operation, From=r.From, To=1000+p.Id, Cents=r.Fee,
+                    Description="Работа на крыше", Tick=State.Tick });
+            }
             r.State = success ? Reply.Kept : Reply.Broken;
-            r.Outcome = success ? "Крыша готова! Доверие Михаила +12." :
+            r.Outcome = success ? (r.Fee>0?"Ремонт оплачен. Личные +80 руб. Доверие +4.":"Крыша готова. Доверие Михаила +12.") :
                 "Обещание сорвано. " + (r.Scheduled ? "Не успел закончить работу." : r.Outcome) + " Доверие −10.";
-            r.Cause = Record(p,r.Outcome,r.Cause,success ? 12 : -10);
+            r.Cause = Record(p,r.Outcome,r.Cause,trust);
         }
     }
 

@@ -170,6 +170,186 @@ internal static class Shift
         Step(w,905);
         Check(s.Find(1).WorkRate(s.Tick)==100,"Временный эффект");
     }
+    public static void Roof()
+    {
+        var w=New();
+        var s=w.State;
+        var room=new Cell(2,8);
+        w.Submit(C(Order.Timber));
+        w.Submit(new Command { Actor=1,Kind=Order.Room,At=room,End=new Cell(3,9) });
+        Step(w);
+        Until(w,()=>s.Projects==0);
+        Check(s.AvailableWood==6 && !w.Grid.Sheltered(room),"Участок остался без крыши");
+        w.Submit(new Command { Actor=1,Kind=Order.Cover,At=room });
+        w.Submit(new Command { Actor=4,Kind=Order.Cover,At=room });
+        Step(w);
+        Check(s.AvailableWood==5 && !s.Processed.Last().Accepted,"Двойная кровля");
+        Until(w,()=>s.Find(1).Doing?.Kind==Order.Work);
+        w=Copy(w);
+        s=w.State;
+        Until(w,()=>s.Projects==0);
+        Check(s.Cover.Count==4 && s.AvailableWood==5 && w.Grid.Sheltered(room),"Покрытие");
+        w.Submit(new Command { Kind=Order.MoveBed, Actor=4, At=new Cell(3,8) });
+        Step(w);
+        Check(s.Bed==new Cell(3,8),"Нельзя перенести кровать");
+        var guest=new WorldState();
+        Wire<Frame>.Decode(Wire<Frame>.Encode(Frame.Capture(s,2,1,-1,-1))).Apply(guest);
+        Check(new Map(guest).Sheltered(s.Bed),"Крыша у гостя");
+        var p=s.Find(4);
+        p.Energy=20;
+        w.Submit(new Command { Kind=Order.Sleep,Actor=4,Version=s.BedVersion });
+        Until(w,()=>p.LastGain==68);
+        w.Submit(new Command { Kind=Order.Remove,Actor=4,At=new Cell(4,9),Vertical=true });
+        Step(w);
+        Check(!w.Grid.Sheltered(s.Bed),"Снос стены открыл комнату");
+    }
+
+    public static void Household()
+    {
+        var w=New();
+        var s=w.State;
+        s.Stock=0;
+        var lev=s.Find(1);
+        lev.Satiety=10;
+        Until(w,()=>s.FruitAt>0);
+        Check(lev.Satiety==48 && s.Balance==32000,"Голод и сад");
+        w.Submit(C(Order.PickFruit,4));
+        Step(w);
+        Check(!s.Processed.Last().Accepted,"Повторный урожай");
+        w.Submit(C(Order.Contract));
+        Until(w,()=>s.Shop.Sold==1);
+        var salary=s.People.First(p=>p.Wallet>0);
+        int amount=(int)salary.Wallet;
+        int balance=s.Balance;
+        var cmd=C(Order.Contribute,salary.Id);
+        cmd.Version=amount;
+        w.Submit(cmd);
+        w.Submit(cmd);
+        Step(w);
+        Check(salary.Wallet==0 && s.Balance==balance+amount,"Передача заработка дважды");
+    }
+
+    public static void TimeOfDay()
+    {
+        var slot=Path.Combine(Path.GetTempPath(),Guid.NewGuid().ToString());
+        using var g=new Game(slot,Yard.Shift());
+        var ui=new Canvas { Measure=(s,h,b)=>s.Length*h*.53f };
+        var f=new InputFrame { Size=new Vector2(1366,768) };
+        void WaitFor(long tick)
+        {
+            g.WaitUntilChange();
+            for(int i=0;i<130 && g.Waiting;i++) g.Frame(f,ui,.05f);
+            Check(g.State.Tick==tick,"Часы остановились на "+g.State.Tick);
+            Saves.Validate(g.State);
+        }
+        WaitFor(180);
+        Check(g.State.Roof.State==Reply.Open,"Окно ответа пропущено");
+        g.Send(Order.Accept);
+        g.Frame(f,ui,.05f);
+        WaitFor(46800);
+        Check(Rules.Daylight(g.State.Tick)==0 && g.State.Roof.State==Reply.Kept,"Ночная смена и обещание");
+        WaitFor(86400);
+        Check(Rules.Daylight(g.State.Tick)==1 && g.State.Journal.Any(e=>e.Text.Contains("поддерживает")),"Нет самостоятельного общения");
+        Check(g.State.People.All(p=>p.Satiety>0),"Голодание во время ожидания");
+        Directory.Delete(slot,true);
+    }
+
+    public static void Orders()
+    {
+        for(int i=1;i<=40;i++)
+        {
+            var state=Roster.Create(4931*i,new[]{101,102,103});
+            var w=new World(state);
+            for(int j=0;j<3;j++)
+            {
+                var job=C(Order.Contract,101+j);
+                job.Version=state.Shop.Revision;
+                w.Submit(job);
+                Step(w);
+                Check(state.Shop.Active,"Заказ не принят");
+                try { Until(w,()=>state.Shop.Sold==j+1,4300); }
+                catch(Exception e) { foreach(var note in state.Journal.TakeLast(65)) Console.WriteLine($"{note.Tick}   {note.Actor}   {note.Text}"); throw new Exception($"Заказ {j+1}, seed {state.Seed}. {e.Message}"); }
+                Check(state.Planks==20-3*(j+1) && state.Ledger.Count==3*(j+1),"Нарушение баланса");
+            }
+        }
+    }
+
+    public static void Corridor()
+    {
+        var s=Yard.Shift();
+        var a=s.Find(1);
+        var b=s.Find(4);
+        a.Next=a.At=new Cell(3,3);
+        b.Next=b.At=new Cell(7,3);
+        Cell pocket=new Cell(5,4);
+        var hall=Enumerable.Range(2,7).Select(x=>new Cell(x,3)).Append(pocket).ToList();
+        foreach(var c in hall)
+            foreach(var dir in Rules.Directions)
+            {
+                var adjacent=c.Offset(dir.X,dir.Z);
+                if(!hall.Contains(adjacent)) s.Walls.Add(Edge.Between(c,adjacent));
+            }
+        var w=new World(s);
+        w.Submit(new Command { Kind=Order.Walk,Actor=a.Id,At=new Cell(8,3) });
+        w.Submit(new Command { Kind=Order.Walk,Actor=b.Id,At=new Cell(2,3) });
+        Until(w,()=>a.At==new Cell(8,3) && b.At==new Cell(2,3),450);
+        Check(s.Journal.Any(e=>e.Text.Contains("Уступаю")),"Манёвр не потребовался");
+    }
+
+    public static void Grudge()
+    {
+        var w=New();
+        var s=w.State;
+        w.Submit(C(Order.Contract));
+        Until(w,()=>s.Shop.Sold>0);
+        Person nina=s.Find(2), lev=s.Find(1);
+        Check(nina.Upset(1,s.Tick) && !lev.Upset(2,s.Tick) && nina.Trust(1)<40,"Ответственность за шум");
+        int personal=nina.Trust(1);
+        w.Submit(C(Order.Talk,1,2));
+        Step(w);
+        Check(!s.Processed.Last().Accepted && s.Processed.Last().Reason.Contains("пилы"),"Обиды не влияют на разговор");
+        w.Submit(C(Order.Apologize,1,2));
+        Step(w,38);
+        w=Copy(w);
+        s=w.State;
+        nina=s.Find(2);
+        Until(w,()=>s.Shop.Quiet);
+        Check(!nina.Upset(1,s.Tick) && nina.Trust(1)==personal+12 && nina.LastGain==36,"Эффект извинения");
+        w.Submit(C(Order.Apologize,1,2));
+        Step(w);
+        Check(!s.Processed.Last().Accepted,"Повторное примирение");
+    }
+
+    public static void Neighbor()
+    {
+        var w=New();
+        Step(w,180);
+        var later=Copy(w);
+        var paid=C(Order.PaidHelp);
+        paid.Version=1;
+        var delay=C(Order.Postpone);
+        delay.Version=1;
+        w.Submit(paid);
+        w.Submit(delay,2);
+        Step(w,3);
+        Check(w.State.Roof.Fee==8000 && !w.State.Processed.Last().Accepted && w.State.Find(1).Wallet==0,"Спор, преждевременная оплата");
+        Until(w,()=>w.State.Find(1).Doing?.Kind==Order.Help);
+        var failed=Copy(w);
+        failed.Submit(C(Order.Stop));
+        Step(failed,650);
+        Check(failed.State.Roof.State==Reply.Broken && failed.State.Ledger.Count==0,"Нет платы за срыв");
+        w=Copy(w);
+        Until(w,()=>w.State.Roof.State==Reply.Kept);
+        w.Submit(paid);
+        Step(w);
+        Check(w.State.Find(1).Wallet==8000 && w.State.Roof.Trust==49 && w.State.Ledger.Count==1,"Единственная оплата");
+        later.Submit(delay);
+        Step(later,1800);
+        Check(later.State.Roof.State==Reply.Promised && later.State.Roof.Due==3000,"Изменение срока");
+        Until(later,()=>later.State.Roof.State==Reply.Kept);
+        Check(later.State.Roof.Trust==57,"Обещание в другой срок");
+    }
+
     public static void Controls(int width,int height)
     {
         var all=Geometry.Read(File.ReadAllBytes("Assets/Socium/Art/Resources/Yard.bytes"));

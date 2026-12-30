@@ -39,6 +39,7 @@ namespace Socium
         void AdvanceProject(Person p)
         {
             var a=p.Doing;
+            if(a.Covering) { CoverRoom(p); return; }
             if(a.Kind==Order.Haul) { Approach(p); return; }
             string error=Grid.BuildError(a.Site,false,p);
             if(error!=null)
@@ -114,7 +115,7 @@ namespace Socium
             foreach(var person in w.People)
             {
                 var a=person.Doing;
-                if(a?.Project!=true) continue;
+                if(a?.Project!=true || a.Covering) continue;
                 if(!a.Site.Equals(a.Portal)) test.walls.Add(a.Site);
                 if(a.Remaining!=null) foreach(var e in a.Remaining) if(!e.Equals(a.Portal)) test.walls.Add(e);
             }
@@ -150,7 +151,7 @@ namespace Socium
             }
             return false;
         }
-        public bool Sheltered(Cell at) => RoomArea(at)>0 && at.X>=8 && at.X<15 && at.Z>=11 && at.Z<16;
+
 
         // Treat doors as portals. Furniture doesn't change the envelope of a room.
         void Flood()
@@ -159,6 +160,7 @@ namespace Socium
             rooms=new int[n*n];
             Array.Fill(rooms,-1);
             areas.Clear();
+            covered.Clear();
             var frontier=new Queue<Cell>();
             void Visit(Cell c,int id)
             {
@@ -169,10 +171,12 @@ namespace Socium
             void Fill(int id)
             {
                 int area=0;
+                bool dry=id!=0;
                 while(frontier.Count>0)
                 {
                     var c=frontier.Dequeue();
                     area++;
+                    if(dry && !MainHouse(c) && !w.Cover.Contains(c)) dry=false;
                     foreach(var dir in Rules.Directions)
                     {
                         Cell b=c.Offset(dir.X,dir.Z);
@@ -181,6 +185,7 @@ namespace Socium
                     }
                 }
                 areas.Add(id==0?0:area);
+                covered.Add(dry);
             }
             for(int i=0;i<n;i++)
             {

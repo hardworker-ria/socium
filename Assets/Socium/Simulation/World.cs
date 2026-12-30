@@ -56,6 +56,11 @@ namespace Socium
             {
                 if (p.Doing!=null || p.Stride!=0 || p.Queue.Count>0 || (p.Autonomous && p.DecideAt<=State.Tick) ||
                     State.Tick%600==0 || State.Tick%900==0) p.ChangedAt=State.Tick;
+                if(State.Shop!=null && State.Tick%900==0)
+                {
+                    p.Social=Math.Max(0,p.Social-4);
+                    p.Comfort=Math.Max(0,p.Comfort-2);
+                }
                 if (State.Tick % 600 == 0) p.Satiety = Math.Max(0, p.Satiety - 1);
                 if (State.Tick % 900 == 0) p.Energy = Math.Max(0, p.Energy - 1);
                 if (p.Doing == null && p.Stride == 0) Decide(p);
@@ -71,6 +76,7 @@ namespace Socium
                     if(a.Noise++==0)
                     {
                         a.FirstNoise=State.Tick;
+                        a.Source=State.Shop.Worker;
                         Record(p,"Не могу уснуть. Слышу пилу из мастерской.",State.Shop.Cause);
                     }
                 }
@@ -97,18 +103,23 @@ namespace Socium
             p.ChangedAt=State.Tick;
             switch (c.Kind)
             {
+                case Order.PickFruit: return Harvest(p,false);
+                case Order.Contribute: return Contribute(p,c);
                 case Order.Contract:
                 case Order.Assign:
                 case Order.Priority:
                 case Order.Quiet:
                 case Order.Timber:
                     return Manage(p,c);
-                case Order.Talk: return Talk(p,c.Index);
+                case Order.Talk:
+                case Order.Apologize: return Talk(p,c.Index,c.Kind==Order.Apologize);
+                case Order.Cover: EndBreak(p); return RoofPlan(p,c);
                 case Order.Partition:
                 case Order.Line:
                 case Order.Room:
                 case Order.Portal:
                 case Order.Plan:
+                    EndBreak(p);
                     return Plan(p,c);
                 case Order.Build:
                     if(!State.Training) return "В новом дворе нужны доставка и работа";
@@ -153,12 +164,25 @@ namespace Socium
                     Record(null, $"Купили яблоко у Михаила за {p.FoodPrice/100} руб.", at:Rules.Table);
                     Wake();
                     return null;
+                case Order.PaidHelp:
+                case Order.Postpone:
                 case Order.Accept:
                 case Order.Decline:
                     if (p.Id != State.Roof.To) return "У просьбы другой адресат";
                     if (State.Roof.State != Reply.Open || c.Version != State.Roof.Version || State.Tick > State.Roof.Last)
                         return "Ответ уже дан или окно закрыто. " + State.Roof.Outcome;
-                    ReplyToRoof(p, c.Kind == Order.Accept, false);
+                    if(c.Kind==Order.PaidHelp)
+                    {
+                        if(State.Roof.Trust<35) return "Михаил пока не готов нанять вас";
+                        State.Roof.Fee=8000;
+                        State.Roof.Operation=c.Id;
+                    }
+                    if(c.Kind==Order.Postpone)
+                    {
+                        State.Roof.Due+=1800;
+                        State.Roof.Until+=1800;
+                    }
+                    ReplyToRoof(p, c.Kind != Order.Decline, false);
                     return null;
                 case Order.Outfit:
                     p.Outfit = 1 - p.Outfit;
@@ -279,7 +303,18 @@ namespace Socium
             if (!p.Autonomous || p.DecideAt > State.Tick) return;
             p.DecideAt = State.Tick + 80;
             bool hungry = p.Satiety <= 30, sleepy = p.Energy <= 25;
-            if (!hungry && !sleepy) return;
+            if (!hungry && !sleepy) { FreeTime(p); return; }
+            if(State.Shop!=null && hungry && State.Stock==0 && (!sleepy || p.Satiety<=p.Energy))
+            {
+                string err=Harvest(p,true);
+                if(err==null) return;
+                if(!sleepy)
+                {
+                    p.Blocked=true;
+                    if(p.Thought!=err) Record(p,err);
+                    return;
+                }
+            }
             Order first = hungry && (!sleepy || p.Satiety <= p.Energy) ? Order.Eat : Order.Sleep;
             string failure = Start(p, new Command { Kind = first, Version = State.AppleVersion }, true);
             if (failure == null) return;
@@ -317,7 +352,7 @@ namespace Socium
                 {
                     if (!Grid.Path(p.At,a.Target,path,true))
                     {
-                        if(State.Shop!=null) MakeWay(next,p);
+                        if(State.Shop!=null && MakeWay(next,p)) return;
                         Wait(p,"Жду, пока освободится проход.");
                         return;
                     }
@@ -339,11 +374,24 @@ namespace Socium
             a.Phase = Phase.Using;
             if (a.Kind == Order.Eat) p.Facing = 0;
             if (a.Kind == Order.Sleep) p.Facing = 1;
+            if(a.Kind==Order.PickFruit) p.Facing=1;
+            if(a.Kind==Order.Break) p.Facing=a.Target==Rules.Seat?2:p.Skill==1?0:1;
             if(a.Kind==Order.Production) { ProductionTick(p); return; }
             if(a.Kind==Order.Talk) { ConversationTick(p); return; }
+            if(a.Covering && a.Kind==Order.Work) a.Lease=State.Tick+1200;
             if(a.Project) p.Facing=a.Kind==Order.Haul?2:a.Site.Vertical?(a.Site.At==p.At?3:1):(a.Site.At==p.At?2:0);
             if (++a.Elapsed < a.Duration) return;
             if (a.Project) { AdvanceProject(p); return; }
+            if(a.Kind==Order.Break) { FinishBreak(p); return; }
+            if(a.Kind==Order.PickFruit)
+            {
+                int gain=Math.Min(100-p.Satiety,Yard.Apple.Gain);
+                p.Satiety+=gain;
+                State.FruitAt=State.Tick+7200;
+                Record(p,$"Яблоко из сада. Сытость +{gain}. Следующий сбор в {Rules.Time(State.FruitAt)}.",a.Cause,gain);
+                Release(p);
+                return;
+            }
             if (a.Kind == Order.Eat)
             {
                 int gain = Math.Min(100 - p.Satiety,Yard.Apple.Gain);
@@ -362,6 +410,13 @@ namespace Socium
                 p.LastNoise=a.FirstNoise;
                 p.LastLoss=noise;
                 p.LastGain=gain;
+                if(noise>=12 && a.Source!=0)
+                {
+                    var bond=Relationship(p,a.Source);
+                    bond.Value=Math.Max(0,bond.Value-noise/2);
+                    bond.GrudgeUntil=State.Tick+7200;
+                    bond.Cause=Record(p,$"{State.Find(a.Source).FirstName} мешает спать. Доверие −{noise/2}. Не хочу общаться.",a.Cause,-noise/2);
+                }
                 string detail=noise>0?$"Пила с {Rules.Time(a.FirstNoise)}, потеря {noise} сил. ":"";
                 Record(p,$"{(draft==0?"Сон в доме":"Сквозняк, комната открыта")}. Силы +{gain}. "+detail,a.Cause,gain);
             }
@@ -370,21 +425,72 @@ namespace Socium
             Release(p);
         }
 
-        void MakeWay(Cell cell,Person walker)
+        // A worker stepping into an alcove keeps both the current action and its lease.
+        // Prefer a perpendicular bay. Give the other walker time to clear the crossing.
+        bool Sidestep(Person who,Person other)
+        {
+            var a=who.Doing;
+            if(who.Stride!=0 || a==null || a.Phase==Phase.Using || who.At==a.Target) return false;
+            Cell here=who.At;
+            bool horizontal=here.Z==other.At.Z;
+            foreach(var dir in Rules.Directions)
+            {
+                if(horizontal ? dir.X!=0 : dir.Z!=0) continue;
+                var cell=here.Offset(dir.X,dir.Z);
+                if(!Grid.Free(cell) || Grid.Busy(cell) || Grid.Closed(Edge.Between(here,cell))) continue;
+                who.Facing=dir.Z>0?0:dir.X>0?1:dir.Z<0?2:3;
+                who.Next=cell;
+                who.Stride=1;
+                Grid.Occupy(who);
+                routes[who.Id].Clear();
+                a.Phase=Phase.Waiting;
+                who.DecideAt=State.Tick+Rules.Steps*4;
+                other.DecideAt=State.Tick+Rules.Steps+1;
+                Record(who,"Уступаю дорогу. Здесь проходит "+other.FirstName+".",a.Cause);
+                return true;
+            }
+            return false;
+        }
+
+        bool MakeWay(Cell cell,Person walker,bool allowRelay=true)
         {
             foreach(var q in State.People)
             {
-                if(q.At!=cell || !q.Autonomous || q.Doing!=null || q.Queue.Count!=0 || q.Stride>0) continue;
+                if(q.At!=cell || q.Stride>0) continue;
+                if(q.Doing!=null && q.Doing.Kind!=Order.Break)
+                {
+                    if(q.Doing.Phase==Phase.Using || q.At==q.Doing.Target) continue;
+                    if(!Grid.Path(q.At,q.Doing.Target,scratch) || scratch.Count==0 || scratch[scratch.Count-1]!=walker.At) continue;
+                    if(Sidestep(q,walker))
+                    {
+                        walker.Doing.Phase=Phase.Waiting;
+                        return true;
+                    }
+                    if(Sidestep(walker,q)) return true;
+                    continue;
+                }
+                if(!q.Autonomous || q.Queue.Count!=0) continue;
                 foreach(var dir in Rules.Directions)
                 {
                     var dest=cell.Offset(dir.X,dir.Z);
                     if(!Grid.Free(dest) || Grid.Busy(dest) || Grid.Closed(Edge.Between(cell,dest))) continue;
+                    EndBreak(q);
                     q.Doing=new Activity { Kind=Order.Walk, Automatic=true, Target=dest, Duration=1,
                         Why="Уступаю дорогу", Phase=Phase.Walking, Lease=State.Tick+160,
                         Cause=Record(q,"Отойду, здесь проходит "+walker.FirstName+".") };
-                    return;
+                    return false;
+                }
+                // A queue of idle workers can block both exits of a work site.
+                if(!allowRelay) continue;
+                foreach(var person in State.People)
+                {
+                    if(person==walker || person==q || person.At.Distance(cell)!=1 || person.Doing!=null ||
+                        person.Stride>0 || !person.Autonomous || Grid.Closed(Edge.Between(person.At,cell))) continue;
+                    MakeWay(person.At,q,false);
+                    if(person.Doing!=null) break;
                 }
             }
+            return false;
         }
 
         void Wait(Person p, string reason)

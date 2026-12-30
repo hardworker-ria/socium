@@ -23,6 +23,8 @@ namespace Socium
         public Invitation Roof;
         public List<Edge> Walls, Doors;
         public Workshop Shop;
+        public List<Cell> Cover;
+        public long FruitAt;
         public List<Fact> Events;
         public bool DoorBlocked, Training;
         public Cell Bed;
@@ -32,10 +34,10 @@ namespace Socium
         {
             var f = new Frame { Protocol = Rules.Protocol, Content = Rules.Content, Player = player, Speed = speed,
                 From = since, Tick = w.Tick, MapVersion = w.MapVersion, Balance = w.Balance, Planks = w.Planks,
-                Stock = w.Stock, AppleVersion = w.AppleVersion, BedVersion = w.BedVersion, Roof = w.Roof, Shop=w.Shop,
+                Stock = w.Stock, AppleVersion = w.AppleVersion, BedVersion = w.BedVersion, Roof = w.Roof, Shop=w.Shop, FruitAt=w.FruitAt,
                 DoorBlocked = w.DoorBlocked, Training = w.Training, Bed = w.Bed, People = new List<Person>() };
             foreach (var p in w.People) if (p.ChangedAt>since) f.People.Add(p);
-            if (map != w.MapVersion || since < 0) { f.HasMap=true; f.Walls=w.Walls; f.Doors=w.Doors; }
+            if (map != w.MapVersion || since < 0) { f.HasMap=true; f.Walls=w.Walls; f.Doors=w.Doors; f.Cover=w.Cover; }
             f.Events = new List<Fact>();
             for (int i = w.Journal.Count - 1; i >= 0 && w.Journal[i].Tick > since; --i) f.Events.Add(w.Journal[i]);
             f.Events.Reverse();
@@ -54,6 +56,8 @@ namespace Socium
             }
             w.Roof = Roof;
             w.Shop = Shop;
+            w.FruitAt=FruitAt;
+            if(HasMap || From<0) w.Cover=Cover??new List<Cell>();
             if(HasMap || From<0) w.Doors=Doors??new List<Edge>();
             w.MapVersion = MapVersion;
             if (Walls != null && (Walls.Count > 0 || From < 0 || HasMap)) w.Walls = Walls;

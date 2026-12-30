@@ -49,6 +49,7 @@ namespace Socium
         int menuVersion, partner;
         Edge? anchor;
         bool acoustics;
+        public readonly List<Cell> RoofPreview=new List<Cell>();
         public readonly List<Edge> Preview = new List<Edge>();
         public bool MarkRooms => acoustics && State.Shop!=null && !Roof;
         public bool Shaping => Tool==Order.Line || Tool==Order.Room || Tool==Order.Portal || Tool==Order.Partition;
@@ -104,6 +105,7 @@ namespace Socium
             Timer.DebtReset();
             SetTool(Order.None);
             acoustics=false;
+            until=0;
             history = 0;
             Follow = false;
         }
@@ -125,16 +127,18 @@ namespace Socium
         }
         public void Send(Order kind, bool append = false, int index = 0)
         {
-            var c = new Command { Kind = kind, Actor = kind == Order.Accept || kind == Order.Decline ? State.Roof.To : PersonId,
-                At = kind == Order.Walk ? menuCell : kind == Order.MoveBed ? Hover :
+            bool answer=kind==Order.Accept || kind==Order.Decline || kind==Order.PaidHelp || kind==Order.Postpone;
+            var c = new Command { Kind = kind, Actor = answer ? State.Roof.To : PersonId,
+                At = kind == Order.Walk ? menuCell : kind == Order.MoveBed || kind==Order.Cover ? Hover :
                     kind == Order.Build || kind == Order.Plan || kind == Order.Remove ? HoverEdge.At : default,
                 Vertical = HoverEdge.Vertical, Index = index, Append = append,
                 Version = Menu!=Order.None && Menu==kind ? menuVersion :
-                    kind == Order.Accept || kind == Order.Decline ? State.Roof.Version :
+                    answer ? State.Roof.Version :
                     kind == Order.Sleep || kind == Order.MoveBed ? State.BedVersion : State.AppleVersion };
             if(kind==Order.Assign || kind==Order.Contract)
                 c.Version=Menu==kind?menuVersion:State.Shop.Revision;
-            if(kind==Order.Talk) c.Index=partner;
+            if(kind==Order.Contribute) c.Version=(int)Selected.Wallet;
+            if(kind==Order.Talk || kind==Order.Apologize) c.Index=partner;
             if(kind==Order.Partition || kind==Order.Portal || kind==Order.Line || kind==Order.Room) c=Shape();
             if (client != null) client.Submit(c);
             else Server.Submit(c);
@@ -224,8 +228,8 @@ namespace Socium
             else
             {
                 host?.Pump(Timer.Speed);
-                Timer.Advance(seconds,Server.Step);
-                if (State.Tick-savedAt >= 1200 && Server.Pending == 0)
+                AdvanceTime(input,seconds);
+                if (!Waiting && State.Tick-savedAt >= 1200 && Server.Pending == 0)
                 {
                     Save(3+autoSlot);
                     autoSlot = (autoSlot+1)%3;
@@ -275,7 +279,7 @@ namespace Socium
             {
                 var map=ViewMap;
                 Preview.Clear();
-                PreviewError = Shaping ? map.Blueprint(Shape(),Preview,out _) : Tool==Order.MoveBed ? map.BedError(Hover) :
+                PreviewError = Tool==Order.Cover?map.CoverError(Hover,RoofPreview):Shaping ? map.Blueprint(Shape(),Preview,out _) : Tool==Order.MoveBed ? map.BedError(Hover) :
                     Tool==Order.Build && State.Shop!=null ? map.Blueprint(Shape(),Preview,out _) : map.BuildError(HoverEdge,Tool==Order.Remove);
             }
             uiHover=consumed=false;
@@ -301,7 +305,7 @@ namespace Socium
                 else if((Tool==Order.Room || Tool==Order.Line) && anchor==null && Rules.Inside(Hover))
                     anchor=Tool==Order.Room ? new Edge(Hover) : HoverEdge;
                 else if (PreviewError!=null) Tell(PreviewError);
-                else { Send(Tool==Order.Build && !instant ? Order.Plan : Tool); if (Shaping || Tool==Order.MoveBed) SetTool(Order.None); }
+                else { Send(Tool==Order.Build && !instant ? Order.Plan : Tool); if (Shaping || Tool==Order.MoveBed || Tool==Order.Cover) SetTool(Order.None); }
                 return;
             }
             bool Hit(float x,float y,float z,float r) =>
@@ -333,7 +337,8 @@ namespace Socium
                 return;
             }
             bool wantsBench() => State.Shop!=null && (Hit(9.5f,.95f,15.5f,.67f) || Hover==Workshop.Bench);
-            if(State.Shop!=null && (Hover==new Cell(12,7) || Hit(12.5f,.25f,7.5f,.46f))) Menu=Order.Timber;
+            if(State.Shop!=null && (Hover==new Cell(7,7) || Hit(7.5f,1.66f,7.5f,1.14f))) Menu=Order.PickFruit;
+            else if(State.Shop!=null && (Hover==new Cell(12,7) || Hit(12.5f,.25f,7.5f,.46f))) Menu=Order.Timber;
             else if (!Roof && (Hit(10.5f,.951f,13.31f,.687f) || Hover==Rules.Table)) Menu=State.Stock>0?Order.Eat:Order.Buy;
             else if ((!Roof || !house) && (Hit(b.X+.5f,.52f,b.Z+.5f,.68f) || Hit(b.X+.5f,.56f,b.Z+1.5f,.7f))) Menu=Order.Sleep;
             else if (input.Right && Rules.Inside(Hover)) Menu=Order.Walk;

@@ -112,7 +112,11 @@ namespace Socium
             ui.Label(w.Shop!=null?"МАСТЕРСКАЯ":"ДВОР",133,17,13,Muted,true);
             var day=new[]{"Сб","Вс","Пн","Вт","Ср","Чт","Пт"}[(int)((w.Tick+28800)/86400%7)];
             float top=width*.5f-210;
-            ui.Label("Ясно",top,16,14,Muted);
+            bool evening=Rules.Daylight(w.Tick)<.41f;
+            ui.Label(evening?"Ночь":"Ясно",top,16,14,Muted);
+            if(w.Shop!=null && host==null && client==null &&
+                Button(Waiting?"Стоп":ToNight?"До 21:00":"До 08:00",267,8,113,34,Waiting,14))
+                WaitUntilChange();
             ui.Label(day,top+69,16,14,Muted,true);
             ui.Label(Rules.Time(w.Tick),top+102,9,23,Ink,true);
             int iSpeed=0;
@@ -149,12 +153,14 @@ namespace Socium
             var r=w.Roof;
             if(r.State==Reply.Open)
             {
-                Panel(13,next,253,144);
+                Panel(13,next,253,179);
                 ui.Label("Михаил   /   "+Rules.Time(r.Due),27,next+10,15,Gold,true);
                 ui.Wrap(w.Find(r.To).FirstName+", поможешь мне с крышей?",27,next+35,222,14,Ink);
                 ui.Label("Ответ до "+Rules.Time(r.Last),27,next+78,13,Muted);
                 if(Button("Помогу",23,next+101,110,33,true)) Send(Order.Accept);
                 if(Button("Не смогу",139,next+101,116,33)) Send(Order.Decline);
+                if(Button("За 80 руб.",23,next+139,110,30,false,13)) Send(Order.PaidHelp);
+                if(Button("В 08:50",139,next+139,116,30,false,13)) Send(Order.Postpone);
             }
             else if(r.State!=Reply.Upcoming)
             {
@@ -185,12 +191,25 @@ namespace Socium
             }
             if(journal) LogPanel();
             if(files || network) SessionPanel();
-            if(Menu!=Order.None)
+            if(Menu==Order.Talk && w.Find(partner)!=null)
+            {
+                var other=w.Find(partner);
+                var m=menuAt/ui.Scale;
+                bool hurt=other.Upset(p.Id,w.Tick);
+                float x=Math.Clamp(m.X,18,width-283),y=Math.Clamp(m.Y,85,height-233);
+                Panel(x,y,262,hurt?153:125);
+                ui.Label(other.Name,x+14,y+11,16,Ink,true);
+                ui.Label($"Доверие к вам   {other.Trust(p.Id)}  /  100",x+14,y+40,13,Muted);
+                if(hurt) ui.Label("Мешала пила. Беречь сон?",x+14,y+65,13,Orange);
+                if(Button(hurt?"Извиниться и не шуметь":"Поддержать",x+11,y+(hurt?97:72),240,40,true))
+                    Send(hurt?Order.Apologize:Order.Talk);
+            }
+            else if(Menu!=Order.None)
             {
                 var m=menuAt/ui.Scale;
                 float x=Math.Clamp(m.X,18,width-258), y=Math.Clamp(m.Y,85,height-193);
                 Panel(x,y,236,96);
-                ui.Label(Menu==Order.Eat?"Яблоко на столе":Menu==Order.Buy?"Тарелка пуста":Menu==Order.Sleep?"Кровать":Menu==Order.Talk?State.Find(partner).Name:Menu==Order.Timber?"Склад":Menu==Order.Assign || Menu==Order.Contract?"Верстак":p.Name,x+16,y+11,16,Ink,true);
+                ui.Label(Menu==Order.Eat?"Яблоко на столе":Menu==Order.Buy?"Тарелка пуста":Menu==Order.Sleep?"Кровать":Menu==Order.PickFruit?"Яблоня":Menu==Order.Timber?"Склад":Menu==Order.Assign || Menu==Order.Contract?"Верстак":p.Name,x+16,y+11,16,Ink,true);
                 string action=Menu==Order.Buy?"Яблоко · "+(p.FoodPrice/100)+" руб.":Menu==Order.Contract?"Взять заказ":Menu==Order.Assign?"Назначить на этап":Menu==Order.Timber?"6 досок · 96 руб.":Rules.Label(Menu);
                 if(Button(action,x+11,y+44,214,40,true)) Send(Menu,keys.Shift);
             }
@@ -207,6 +226,8 @@ namespace Socium
             var a=p.Doing;
             if (a==null) return !p.Autonomous?"Ждёт приказа":p.Satiety<=30?"Хочет есть":p.Energy<=25?"Хочет спать":"Отдыхает";
             if (a.Phase==Phase.Waiting) return "Ждёт прохода";
+            if(a.Kind==Order.PickFruit) return "В сад за яблоком";
+            if(a.Kind==Order.Break) return a.Phase==Phase.Using?"На перерыве":"Идёт отдыхать";
             if (a.Kind==Order.Talk) return a.Phase==Phase.Using?"Разговаривает":"Идёт поговорить";
             if(a.Kind==Order.Production)
             {
@@ -217,6 +238,7 @@ namespace Socium
                     State.Shop.Quiet && State.People.Exists(q=>q.Doing?.Kind==Order.Sleep)?"Ждёт тишины":"Собирает стол" : State.Shop.Task;
             }
             if (a.Kind==Order.Haul) return "За доской";
+            if(a.Covering) return a.Phase==Phase.Using?"Кроет крышу":"Несёт настил";
             if (a.Kind==Order.Work) return a.Phase==Phase.Using?"Строит стену":"Несёт доску";
             if (a.Phase==Phase.Walking) return a.Kind==Order.Eat?"Идёт за яблоком":a.Kind==Order.Sleep?"Идёт спать":a.Kind==Order.Help?"Идёт к соседу":"В пути";
             return a.Kind==Order.Sleep?"Спит":a.Kind==Order.Help?"Чинит крышу":a.Kind==Order.Eat?"Ест яблоко":"На месте";

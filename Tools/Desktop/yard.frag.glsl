@@ -12,23 +12,16 @@ float shadow(vec3 delta, float incidence){
     vec2 uv=vec2(dot(delta,right),dot(delta,up))/34.+.5;
     float z=.5-dot(delta,sun)/40.-.00058-.00078*(1.-incidence);
     float lit=0.;
-    for(int y=-1;y<=1;y++) for(int x=-1;x<=1;x++) {
-        vec2 code=texture(texture0,uv+vec2(x,y)/2048.).rg;
+    for(int y=0;y<=1;y++) for(int x=0;x<=1;x++) {
+        vec2 code=texture(texture0,uv+(vec2(x,y)-.5)/vec2(textureSize(texture0,0))).rg;
         lit+=smoothstep(z-.00031,z+.00031,dot(code,vec2(1.,1./255.)));
     }
-    return lit/9.;
+    return lit*.25;
 }
 uniform float daylight;
-float hash(vec2 p) {
-    vec3 u=fract(vec3(p.xyx)*vec3(.1031,.1030,.0973));
-    u+=dot(u,u.yzx+33.33);
-    return fract((u.x+u.y)*u.z);
-}
+uniform sampler2D texture1;
 float grain(vec2 st) {
-    vec2 g=floor(st), f=fract(st);
-    f=f*f*(3.-2.*f);
-    return mix(mix(hash(g),hash(g+vec2(1.,0.)),f.x),
-        mix(hash(g+vec2(0.,1.)),hash(g+vec2(1.,1.)),f.x),f.y);
+    return texture(texture1,(st+.5)/256.).r;
 }
 vec3 surface(vec3 c,vec3 p,vec3 n) {
     vec2 uv=abs(n.y)>.54?p.xz:abs(n.x)>.54?p.zy:p.xy;

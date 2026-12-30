@@ -87,7 +87,9 @@ namespace Socium
             float buttons=341;
             if(shift)
             {
-                ui.Label($"Темп {p.WorkRate(w.Tick)}%     /     Личные {p.Wallet/100} руб.",x+14,buttons,13,Ink,true);
+                ui.Label($"Темп {p.WorkRate(w.Tick)}%",x+14,buttons+1,13,Ink,true);
+                if(p.Wallet==0) ui.Label("Личные   0 руб.",x+120,buttons+1,13,Muted);
+                else if(Button($"+{p.Wallet/100} руб. в кассу",x+110,buttons-3,151,24,false,12)) Send(Order.Contribute);
                 if(Button("Работа   /   "+new[]{"выкл","обычно","в первую очередь"}[p.Priority],x+12,buttons+26,249,30,p.Priority==2,13))
                     Send(Order.Priority,index:(p.Priority+1)%3);
                 if(Button(w.Stock==0?"Купить еду":"Поесть",x+12,buttons+62,121,31)) Send(w.Stock==0?Order.Buy:Order.Eat);
@@ -129,6 +131,7 @@ namespace Socium
                 string result=sleeper!=null?sleeper.FirstName+"   /   Под шумом "+sleeper.Doing.Noise+" сек.":
                     last!=null?last.FirstName+"   +"+last.LastGain+" сил"+(last.LastLoss>0?"   Пила "+Rules.Time(last.LastNoise)+"  −"+last.LastLoss:""):"Изолируйте кровать от верстака";
                 ui.Label(result,x+14,y+61,13,Muted);
+                if(last!=null && last.Upset(p.Id,w.Tick)) ui.Label("ПКМ по жителю, чтобы извиниться",x+14,y+77,12,Orange);
                 if(Button(w.Doors.Contains(new Edge(new Cell(12,12),true))?"Показать зоны шума":"Перегородка   /   5 досок",x+12,y+93,249,33,Tool==Order.Partition,13))
                 {
                     if(w.Doors.Contains(new Edge(new Cell(12,12),true))) { acoustics=!acoustics; Roof=false; }
@@ -144,12 +147,13 @@ namespace Socium
             {
                 if(Button(title,x+left,y-100,span,32,Tool==kind,13)) SetTool(kind);
             }
-            Tab("Стена · 1 м",Order.Build,9,101);
-            Tab("Линия",Order.Line,115,78);
-            Tab("Комната",Order.Room,198,98);
-            Tab("Дверь",Order.Portal,301,79);
-            Tab("Демонтаж",Order.Remove,385,106);
-            Tab("Перенос кровати",Order.MoveBed,496,150);
+            Tab("Стена",Order.Build,9,72);
+            Tab("Линия",Order.Line,85,66);
+            Tab("Комната",Order.Room,155,83);
+            Tab("Дверь",Order.Portal,242,67);
+            Tab("Демонтаж",Order.Remove,313,92);
+            Tab("Перенос кровати",Order.MoveBed,409,138);
+            Tab("Пол и крыша",Order.Cover,551,96);
             if(State.Training)
             {
                 if(Button(instant?"Мгновенно":"С работой",x+651,y-100,113,32,instant,13)) instant=!instant;
@@ -160,6 +164,11 @@ namespace Socium
             string info=Tool==Order.Remove?"Отменить проект или вернуть доску":Tool==Order.MoveBed?"1 × 2 м · подход слева":
                 first?"Укажите начало и конец двумя щелчками":(HoverEdge.Equals(Rules.Door) && Tool==Order.Build?"Закроет выход! ":"")+
                 $"{units} м    /    {units} дос.    /    {15*units} руб.    /    Строит "+Selected.FirstName;
+            if(Tool==Order.Cover)
+            {
+                int cost=Rules.RoofCost(RoofPreview.Count);
+                info=$"Внутри стен    /    {RoofPreview.Count} кв. м    /    {cost} дос.    /    {cost*15} руб.";
+            }
             ui.Label(info,x+14,y-58,14,Ink,true);
             ui.Label(!first && PreviewError!=null?PreviewError:Tool==Order.Partition?"ЛКМ на участке подтвердит чертёж с дверью   /   ПКМ отменит":"ЛКМ   Разместить     /     ПКМ   Выйти",x+14,y-34,13,!first && PreviewError!=null?Rust:Muted);
         }

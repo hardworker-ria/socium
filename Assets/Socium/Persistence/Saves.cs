@@ -48,6 +48,10 @@ namespace Socium
             foreach(var e in w.Doors)
                 if(!Rules.Inside(e.At) || !Rules.Inside(e.Other) || !edges.Add(e) || e.Equals(Rules.Door))
                     throw new InvalidDataException("Некорректная дверь");
+            var roofTiles=new HashSet<Cell>();
+            foreach(var cell in w.Cover)
+                if(!Rules.Inside(cell) || Map.MainHouse(cell) || !roofTiles.Add(cell))
+                    throw new InvalidDataException("Неверная кровля");
             var grid = new Map(w);
             var shop=w.Shop;
             if(shop!=null && (!Enum.IsDefined(typeof(JobStep),shop.Step) || w.Find(shop.Lead)==null ||
@@ -72,15 +76,22 @@ namespace Socium
                 if(a.Kind==Order.Production && (shop==null || shop.Worker!=p.Id || shop.Destination!=a.Target) ||
                     a.Kind==Order.Talk && (w.Find(a.Partner)?.Doing?.Partner!=p.Id || a.Partner==p.Id))
                     throw new InvalidDataException("Потерян участник действия");
-                if(a.Project)
+                if(a.Covering)
+                {
+                    if(!a.Project || a.Remaining.Count!=0) throw new InvalidDataException("Неверное задание кровельщика");
+                    foreach(var cell in a.Tiles)
+                        if(!Rules.Inside(cell) || Map.MainHouse(cell) || !roofTiles.Add(cell))
+                            throw new InvalidDataException("Повторный заказ кровли");
+                }
+                else if(a.Project)
                 {
                     if(!edges.Add(a.Site)) throw new InvalidDataException("Два чертежа на одном ребре");
                     foreach(var e in a.Remaining)
                         if(!Rules.Inside(e.At) || !Rules.Inside(e.Other) || !edges.Add(e)) throw new InvalidDataException("Повреждён чертёж");
                 }
-                if ((a.Project && (!Guid.TryParseExact(a.Operation,"N",out _) || !Rules.Inside(a.Site.At) || !Rules.Inside(a.Site.Other)))
+                if ((a.Project && (!Guid.TryParseExact(a.Operation,"N",out _) || !Rules.Inside(a.Site.At) || !a.Covering && !Rules.Inside(a.Site.Other)))
                     || !Rules.Inside(a.Target) || a.Elapsed < 0 || a.Elapsed >= a.Duration ||
-                    ((a.Kind == Order.Eat || a.Kind == Order.Sleep) && !taken.Add(a.Kind)) ||
+                    ((a.Kind == Order.Eat || a.Kind == Order.Sleep || a.Kind==Order.PickFruit) && !taken.Add(a.Kind)) ||
                     (a.Kind == Order.Eat && w.Stock == 0)) throw new InvalidDataException("Ошибка резерва");
             }
             var operations = new HashSet<string>();

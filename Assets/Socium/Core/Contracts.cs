@@ -32,7 +32,7 @@ namespace Socium
     }
 
     public enum Order { None, Walk, Eat, Sleep, Stop, Resume, Drop, Promote, Build, Remove, MoveBed, Accept, Decline, Outfit, Buy, Help, Plan, Haul, Work,
-        Contract, Assign, Priority, Quiet, Timber, Talk, Production, Line, Room, Portal, Partition }
+        Contract, Assign, Priority, Quiet, Timber, Talk, Production, Line, Room, Portal, Partition, Cover, PickFruit, Break, Contribute, Apologize, PaidHelp, Postpone }
     public enum Phase { Waiting, Walking, Using }
     public enum Reply { Upcoming, Open, Promised, Refused, Kept, Broken }
 
@@ -82,11 +82,14 @@ namespace Socium
         public bool Automatic;
         public Edge Site, Portal;
         public List<Edge> Remaining = new List<Edge>();
-        public int Units => Project ? 1 + (Remaining?.Count ?? 0) : 0;
-        public int Partner, Noise, Draft;
+        public List<Cell> Tiles = new List<Cell>();
+        public bool Covering => Tiles.Count>0;
+        public int Units => Covering ? Rules.RoofCost(Tiles.Count) : Project ? 1 + (Remaining?.Count ?? 0) : 0;
+        public int Partner, Noise, Draft, Source;
+        public bool Apology;
         public long FirstNoise;
         public string Operation;
-        public bool Contains(Edge e) => Site.Equals(e) || Remaining?.Contains(e)==true;
+        public bool Contains(Edge e) => !Covering && (Site.Equals(e) || Remaining?.Contains(e)==true);
         public bool Project => Kind==Order.Haul || Kind==Order.Work;
     }
 
@@ -95,9 +98,10 @@ namespace Socium
         public int Id, Owner = 1, Style, Outfit, Satiety, Energy, Comfort = 76, Social = 66;
         public int Hair, Skill, Age, Empathy = 65;
         public int Priority = 1, LastLoss, LastGain;
-        public long Wallet, InspiredUntil, LastNoise, RestUntil;
+        public long Wallet, InspiredUntil, LastNoise, RestUntil, NextBreak;
         public int WorkRate(long tick) => (Energy < 60 ? 65 : 100) + (InspiredUntil > tick ? 25 : 0);
         public List<Bond> Bonds = new List<Bond>();
+        public bool Upset(int person,long now) => Bonds.Exists(b=>b.Id==person && b.GrudgeUntil>now);
         public int Trust(int person) => Bonds.Find(b=>b.Id==person)?.Value ?? 40;
         public string FirstName => Name.Split(' ')[0];
         public int FoodPrice => Skill==3 ? Rules.FoodPrice-500 : Rules.FoodPrice;
@@ -115,6 +119,7 @@ namespace Socium
     public class Bond
     {
         public int Id, Value = 40;
+        public long GrudgeUntil, Cause;
     }
 
     public class Invitation
@@ -123,6 +128,8 @@ namespace Socium
         public long Opens = 180, Last = 900, Due = 1200, Until = 1800, Cause;
         public Reply State;
         public bool Scheduled, Automatic;
+        public int Fee;
+        public string Operation;
         public string Outcome = "";
     }
 
@@ -148,6 +155,8 @@ namespace Socium
         public int Funds => Balance - Rules.WallPrice*Projects;
         public int AvailableWood => Planks - Projects - (Shop?.Reserved == true ? Workshop.Wood : 0);
         public Workshop Shop;
+        public List<Cell> Cover = new List<Cell>();
+        public long FruitAt;
         public List<Edge> Doors = new List<Edge>();
         public int Format = Rules.Format, Content = Rules.Content, Seed, MapVersion;
         public uint MapRandom, PeopleRandom, DecisionRandom, ArtRandom;
@@ -170,8 +179,10 @@ namespace Socium
 
     public static class Rules
     {
-        public const int Format = 1, Content = 1, Protocol = 3, Size = 24, Steps = 13;
+        public const int Format = 1, Content = 1, Protocol = 4, Size = 24, Steps = 13;
+        public static int RoofCost(int tiles) => (tiles+3)/4;
         public const int WallPrice = 1500, FoodPrice = 2300;
+        public static readonly Cell Seat=new Cell(16,7), Orchard=new Cell(6,7);
         public static readonly Cell Depot = new Cell(12,8);
         public static readonly Cell Table = new Cell(10, 13), Gate = new Cell(15, 5);
         public static readonly Edge Door = new Edge(new Cell(11, 11));
@@ -189,7 +200,7 @@ namespace Socium
         }
         public static string Label(Order o) => o switch
         {
-            Order.Talk => "Поддержать", Order.Walk => "Идти", Order.Eat => "Съесть яблоко", Order.Sleep => "Поспать",
+            Order.Apologize => "Извиниться за шум", Order.PickFruit => "Сорвать и съесть", Order.Talk => "Поддержать", Order.Walk => "Идти", Order.Eat => "Съесть яблоко", Order.Sleep => "Поспать",
             Order.Help => "Помочь с крышей", Order.Haul => "Взять доску", Order.Work => "Поставить стену", _ => "Отдых"
         };
     }
