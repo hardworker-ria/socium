@@ -192,6 +192,11 @@ internal static class Program
         Test("Разные камеры, одинаковый мир",Regression.Cameras);
         Test("Дельта состояния исключает неизменившихся жителей",Regression.RoomDelta);
         Test("Выбор состава мышью и начало строительства",Regression.NewSession);
+        Test("Мастерская, выплата, сохранение, повтор",Shift.Sale);
+        Test("Прерывание, груз и просрочка",Shift.Halt);
+        Test("Последствия шума, дверь и тихий режим",Shift.Insulation);
+        Test("Контур комнаты, отмена и частичный расход",Shift.Plans);
+        Test("Разговор, отказ и поддержка",Shift.Talk);
         Console.WriteLine($"Прошло {passed} проверок");
     }
 

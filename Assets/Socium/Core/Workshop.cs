@@ -1,0 +1,34 @@
+namespace Socium
+{
+    // One small shop, one batch. The batch owns the material even between workers.
+    public enum JobStep { Offer, PickUp, Supply, Saw, Load, Deliver }
+
+    public sealed class Workshop
+    {
+        public const int Wood = 3, DeliveryFee = 3000, AssemblyFee = 6000, Refill = 9600, Bundle = 6;
+        public static readonly Cell Bench = new Cell(9,15), Station = new Cell(9,14);
+        public JobStep Step;
+        public int Lead, Worker, Builder, Porter, Sold, Revision, Progress, LastNet;
+        public int Price => 26000 + Sold % 3 * 2000;
+        public long Due, Cause, CustomerSpent;
+        public string Operation;
+        public bool Quiet, Dropped;
+        public Cell Cargo;
+        public bool Active => Step != JobStep.Offer;
+        public bool Reserved => Step == JobStep.PickUp && !Dropped;
+        public int Revenue(long now) => now > Due ? Price*3/5 : Price;
+        public int Net(long now) => Revenue(now) - DeliveryFee - AssemblyFee;
+        public Cell Destination => Step switch {
+            JobStep.PickUp => Dropped ? Cargo : Rules.Depot,
+            JobStep.Load => Dropped ? Cargo : Station,
+            JobStep.Deliver => Rules.Gate, _ => Station
+        };
+        public string Task => Step switch {
+            JobStep.PickUp => "Забрать доски",
+            JobStep.Supply => "Поднести доски",
+            JobStep.Saw => "Собрать стол",
+            JobStep.Load => "Забрать стол",
+            JobStep.Deliver => "Доставить стол", _ => "Взять заказ"
+        };
+    }
+}

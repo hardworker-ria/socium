@@ -60,6 +60,7 @@ namespace Socium
                 w.People.Add(p);
             }
             w.Roof.To=w.People[0].Id;
+            w.Shop=new Workshop { Lead=(w.People.Find(p=>p.Skill==0)??w.People[0]).Id };
             return w;
         }
     }

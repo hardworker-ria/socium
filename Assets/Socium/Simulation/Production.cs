@@ -1,0 +1,209 @@
+using System;
+
+namespace Socium
+{
+    public sealed partial class World
+    {
+        const int Assembly = 42000;
+        string Manage(Person person, Command cmd)
+        {
+            var shop=State.Shop;
+            if(shop==null) return "Во дворе нет мастерской";
+            switch(cmd.Kind)
+            {
+                case Order.Priority:
+                    if((uint)cmd.Index>2) return "Нет такого приоритета";
+                    person.Priority=cmd.Index;
+                    if(person.Priority==0 && person.Doing?.Kind==Order.Production) Release(person);
+                    Record(person,person.Priority==0?"Больше не беру работу.":person.Priority==1?"Помогаю в свободное время.":"Беру работу первым.");
+                    return null;
+                case Order.Quiet:
+                    shop.Quiet=cmd.Index!=0;
+                    Record(null,shop.Quiet?"Не пилим, пока кто-то спит.":"Работаем даже во время сна.",at:Workshop.Bench);
+                    return null;
+                case Order.Timber:
+                    if(State.Funds<Workshop.Refill) return "На закупку нужно 96 руб.";
+                    Pay(cmd,Workshop.Refill,"Шесть досок у соседа");
+                    State.Planks+=Workshop.Bundle;
+                    Record(null,"На склад привезли 6 досок. Потратили 96 руб.",at:Rules.Depot);
+                    return null;
+            }
+            if(cmd.Version!=shop.Revision) return "Заказ уже изменился";
+            if(cmd.Kind==Order.Assign)
+            {
+                if(!shop.Active) return "Сначала возьмите заказ";
+                if(shop.Worker==person.Id) return "Уже работает";
+                if(!Ready(person)) return "Нужны свободные руки, еда и отдых";
+                if(!Grid.Path(person.Next,shop.Destination,scratch)) return "Нет пути к работе";
+                if(shop.Worker!=0)
+                {
+                    if(shop.Step==JobStep.Deliver || shop.Step==JobStep.Supply) return "Груз уже в пути";
+                    Release(State.Find(shop.Worker));
+                }
+                if(shop.Step==JobStep.Saw) shop.Lead=person.Id;
+                Employ(person);
+                return null;
+            }
+            if(shop.Active) return "Верстак уже занят";
+            if(State.AvailableWood<Workshop.Wood) return "На стол нужны 3 свободные доски";
+            if(person.Priority==0) return "Сначала разрешите жителю работать";
+            if(!Grid.Path(Rules.Depot,Workshop.Station,scratch) || !Grid.Path(Workshop.Station,Rules.Gate,scratch)
+                || !Grid.Usable(Order.Production)) return "Нет прохода со склада к верстаку и воротам";
+            shop.Step=JobStep.PickUp;
+            shop.Lead=person.Id;
+            shop.Due=State.Tick+1250;
+            shop.Operation=cmd.Id;
+            shop.Revision++;
+            shop.Cause=Record(person,$"Отвечаю за стол к {Rules.Time(shop.Due)}. Отложили 3 доски. После срока заплатят на 40% меньше.");
+            return null;
+        }
+
+        static bool Ready(Person p) => p.Owner==1 && p.Doing==null && p.Queue.Count==0 && p.Stride==0
+            && p.Priority>0 && p.Energy>25 && p.Satiety>30;
+
+        void Dispatch()
+        {
+            var s=State.Shop;
+            if(s==null || !s.Active || s.Worker!=0) return;
+            Person best=null;
+            int high=int.MinValue;
+            foreach(var p in State.People)
+            {
+                if(!p.Autonomous || !Ready(p)) continue;
+                int score=p.Priority*50-p.At.Distance(s.Destination);
+                if(s.Step==JobStep.Saw) score+=(p.Id==s.Lead ? 300:0)+(p.Skill==0 ? 120:0)+p.WorkRate(State.Tick);
+                else if(p.Skill==3) score+=20;
+                if(score<=high || !Grid.Path(p.Next,s.Destination,scratch)) continue;
+                high=score;
+                best=p;
+            }
+            if(best!=null) Employ(best);
+        }
+
+        void Employ(Person p)
+        {
+            var s=State.Shop;
+            s.Worker=p.Id;
+            s.Revision++;
+            p.Blocked=false;
+            p.Doing=new Activity { Kind=Order.Production, Phase=Phase.Walking, Automatic=true, Why="Заказ на стол" };
+            BeginStage(p);
+        }
+
+        void BeginStage(Person p)
+        {
+            var s=State.Shop;
+            var a=p.Doing;
+            routes[p.Id].Clear();
+            a.Phase=Phase.Walking;
+            a.Target=s.Destination;
+            a.Lease=State.Tick+1200;
+            a.Duration=s.Step==JobStep.Saw ? Assembly : 24;
+            a.Elapsed=s.Progress;
+            a.Cause=Record(p,s.Task+". "+(s.Step==JobStep.Saw ?
+                (p.Skill==0?"Есть навык плотника. ":"")+(p.Energy<60?"От усталости работаю медленнее.":"") :
+                s.Dropped?"Подбираю оставленный груз.":"Заказ к "+Rules.Time(s.Due)+"."),s.Cause);
+        }
+
+        void InterruptJob(Person p)
+        {
+            var s=State.Shop;
+            if(s.Step==JobStep.Supply || s.Step==JobStep.Deliver)
+            {
+                s.Cargo=p.Next;
+                s.Dropped=true;
+                s.Step=s.Step==JobStep.Supply?JobStep.PickUp:JobStep.Load;
+                s.Cause=Record(p,"Оставляю груз на земле. Его нужно подобрать.",p.Doing.Cause);
+            }
+            s.Worker=0;
+            s.Revision++;
+        }
+
+        bool QuietNow() => State.Shop.Quiet && Reserved(Order.Sleep)!=null;
+        bool SawRunning()
+        {
+            var s=State.Shop;
+            return s?.Step==JobStep.Saw && State.Find(s.Worker)?.Doing?.Phase==Phase.Using && !QuietNow();
+        }
+
+        void ProductionTick(Person p)
+        {
+            var s=State.Shop;
+            var a=p.Doing;
+            a.Lease=State.Tick+1200;
+            p.Facing=s.Step==JobStep.PickUp || s.Step==JobStep.Deliver ? 2 : 0;
+            if(s.Step==JobStep.Saw)
+            {
+                const string waiting="Жду, пока все проснутся. Включена тишина.";
+                if(QuietNow())
+                {
+                    if(p.Thought!=waiting) Record(p,waiting,a.Cause);
+                    return;
+                }
+                if(p.Thought==waiting) Record(p,"Снова можно пилить.",a.Cause);
+                s.Progress+=p.WorkRate(State.Tick)*(p.Skill==0?2:1);
+                a.Elapsed=s.Progress;
+            }
+            else ++a.Elapsed;
+            if(a.Elapsed<a.Duration) return;
+            s.Progress=0;
+            s.Revision++;
+            switch(s.Step)
+            {
+                case JobStep.PickUp:
+                    if(!s.Dropped) State.Planks-=Workshop.Wood;
+                    s.Dropped=false;
+                    s.Step=JobStep.Supply;
+                    BeginStage(p);
+                    return;
+                case JobStep.Load:
+                    s.Dropped=false;
+                    s.Step=JobStep.Deliver;
+                    BeginStage(p);
+                    return;
+                case JobStep.Supply:
+                    s.Step=JobStep.Saw;
+                    s.Cause=Record(p,"Три доски на верстаке. Можно собирать стол.",a.Cause);
+                    break;
+                case JobStep.Saw:
+                    s.Builder=p.Id;
+                    s.Step=JobStep.Load;
+                    s.Cause=Record(p,"Стол собран. Нужно отнести к воротам.",a.Cause);
+                    break;
+                case JobStep.Deliver:
+                    Sell(p);
+                    s.Step=JobStep.Offer;
+                    break;
+            }
+            bool hard=s.Step==JobStep.Load;
+            p.Energy-=hard?19:8;
+            p.Satiety-=hard?14:7;
+            s.Worker=0;
+            p.Doing=null;
+            Release(p);
+        }
+
+        void Sell(Person courier)
+        {
+            var s=State.Shop;
+            int price=s.Revenue(State.Tick);
+            s.LastNet=s.Net(State.Tick);
+            s.Porter=courier.Id;
+            s.CustomerSpent+=price;
+            State.Balance+=price;
+            State.Ledger.Add(new Transfer { Operation=s.Operation, From=5, To=1, Cents=price, Tick=State.Tick, Description="Продан стол" });
+            void Wage(Person worker,int amount,string name)
+            {
+                State.Balance-=amount;
+                worker.Wallet+=amount;
+                worker.ChangedAt=State.Tick;
+                State.Ledger.Add(new Transfer { Operation=s.Operation+"/"+name, From=1, To=1000+worker.Id, Cents=amount,
+                    Tick=State.Tick, Description=name+" · "+worker.Name });
+            }
+            Wage(State.Find(s.Builder),Workshop.AssemblyFee,"Сборка");
+            Wage(courier,Workshop.DeliveryFee,"Доставка");
+            s.Sold++;
+            s.Cause=Record(courier,(State.Tick>s.Due?"Опоздали. ":"В срок. ")+$"Стол за {price/100} руб. Сборка 60, доставка 30. В кассу +{s.LastNet/100} руб.",courier.Doing.Cause,s.LastNet);
+        }
+    }
+}

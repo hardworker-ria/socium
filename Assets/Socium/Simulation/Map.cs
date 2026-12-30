@@ -38,7 +38,7 @@ namespace Socium
             foreach (var o in Obstacles) if (o == c) return true;
             return false;
         }
-        public bool Free(Cell c) => Rules.Inside(c) && c != w.Bed && c != w.Bed.Offset(0,1) && !Fixed(c);
+        public bool Free(Cell c) => Rules.Inside(c) && c != w.Bed && c != w.Bed.Offset(0,1) && !Fixed(c) && (w.Shop==null || c!=Workshop.Bench);
         public Cell Use(Order kind, Cell at) => kind switch
         {
             Order.Eat => Rules.Table.Offset(0,-1),
@@ -46,6 +46,7 @@ namespace Socium
             Order.Help => Rules.Gate, _ => at
         };
         public bool Usable(Order kind) =>
+            kind == Order.Production ? !Closed(Edge.Between(Workshop.Station,Workshop.Bench)) :
             kind != Order.Eat && kind != Order.Sleep ||
             !Closed(Edge.Between(Use(kind, default), kind == Order.Eat ? Rules.Table : w.Bed));
 
@@ -95,11 +96,14 @@ namespace Socium
         {
             if (!Rules.Inside(e.At) || !Rules.Inside(e.Other)) return "Граница участка";
             foreach (var p in w.People)
-                if (p != ownProject && p.Doing?.Project==true && p.Doing.Site.Equals(e))
+                if (p != ownProject && p.Doing?.Project==true && p.Doing.Contains(e))
                     return remove ? null : "Здесь уже есть чертёж";
-            if (remove) return Closed(e) ? null : "Здесь нет стены";
-            if (Closed(e)) return "Стена уже стоит";
+            if (remove) return Closed(e) || w.Doors.Contains(e) ? null : "Здесь нет стены";
+            if (Closed(e) || w.Doors.Contains(e)) return "Стена уже стоит";
             if (ownProject == null && (w.AvailableWood < 1 || w.Funds < Rules.WallPrice)) return "Не хватает досок или денег";
+            if(w.Shop!=null && (e.Equals(Edge.Between(Workshop.Station,Workshop.Bench)) || e.Equals(Edge.Between(w.Bed,Use(Order.Sleep,default)))
+                || e.Equals(Edge.Between(Rules.Table,Use(Order.Eat,default))) || e.Equals(Edge.Between(Rules.Depot,Rules.Depot.Offset(0,-1)))))
+                return "Перекрыт доступ к предмету";
             if (e.Equals(Edge.Between(w.Bed, w.Bed.Offset(0,1)))) return "Мешает кровать";
             foreach (var p in w.People)
                 if (p.Stride > 0 && Edge.Between(p.At,p.Next).Equals(e)) return "Здесь проходит человек";
@@ -110,6 +114,8 @@ namespace Socium
             var head = c.Offset(0,1);
             var side = c.Offset(-1,0);
             foreach (var p in w.People) if (p.Doing?.Kind == Order.Sleep) return "Кровать занята";
+            if(w.Shop!=null && (c==Workshop.Bench || head==Workshop.Bench || side==Workshop.Bench || c==Workshop.Station || head==Workshop.Station ||
+                w.Shop.Dropped && (c==w.Shop.Cargo || head==w.Shop.Cargo))) return "Мешает мастерская или груз";
             if (!Rules.Inside(c) || !Rules.Inside(head) || !Rules.Inside(side) || Fixed(c) || Fixed(head) || Fixed(side)
                 || Busy(c) || Busy(head) || Closed(Edge.Between(c,head)) || Closed(Edge.Between(c,side))
                 || c == Rules.Depot || head == Rules.Depot || c == Use(Order.Eat,default) || head == Use(Order.Eat,default) || c == Rules.Gate || head == Rules.Gate)

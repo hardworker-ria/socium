@@ -45,7 +45,18 @@ namespace Socium
             foreach (var e in w.Walls)
                 if (!Rules.Inside(e.At) || !Rules.Inside(e.Other) || !edges.Add(e) || e.Equals(Rules.Door))
                     throw new InvalidDataException("Некорректная стена");
+            foreach(var e in w.Doors)
+                if(!Rules.Inside(e.At) || !Rules.Inside(e.Other) || !edges.Add(e) || e.Equals(Rules.Door))
+                    throw new InvalidDataException("Некорректная дверь");
             var grid = new Map(w);
+            var shop=w.Shop;
+            if(shop!=null && (!Enum.IsDefined(typeof(JobStep),shop.Step) || w.Find(shop.Lead)==null ||
+                shop.Active && !Guid.TryParseExact(shop.Operation,"N",out _) ||
+                shop.Worker!=0 && (!shop.Active || w.Find(shop.Worker)?.Doing?.Kind!=Order.Production) ||
+                shop.Dropped && (!grid.Free(shop.Cargo) || shop.Step!=JobStep.PickUp && shop.Step!=JobStep.Load) ||
+                (shop.Step==JobStep.Deliver || shop.Step==JobStep.Load) && w.Find(shop.Builder)==null ||
+                shop.Progress<0 || shop.Progress>=42000 || shop.Step!=JobStep.Saw && shop.Progress!=0))
+                throw new InvalidDataException("Повреждён заказ");
             var ids = new HashSet<int>();
             var taken = new HashSet<Order>();
             var cells = new HashSet<Cell>();
@@ -56,7 +67,17 @@ namespace Socium
                     || (p.Stride == 0 ? p.Next != p.At : p.At.Distance(p.Next) != 1 || !cells.Add(p.Next) ||
                         grid.Closed(Edge.Between(p.At,p.Next)))) throw new InvalidDataException("Повреждён житель");
                 var a = p.Doing;
+                if((uint)p.Priority>2 || p.Wallet<0) throw new InvalidDataException("Неверные данные работника");
                 if (a == null) continue;
+                if(a.Kind==Order.Production && (shop==null || shop.Worker!=p.Id || shop.Destination!=a.Target) ||
+                    a.Kind==Order.Talk && (w.Find(a.Partner)?.Doing?.Partner!=p.Id || a.Partner==p.Id))
+                    throw new InvalidDataException("Потерян участник действия");
+                if(a.Project)
+                {
+                    if(!edges.Add(a.Site)) throw new InvalidDataException("Два чертежа на одном ребре");
+                    foreach(var e in a.Remaining)
+                        if(!Rules.Inside(e.At) || !Rules.Inside(e.Other) || !edges.Add(e)) throw new InvalidDataException("Повреждён чертёж");
+                }
                 if ((a.Project && (!Guid.TryParseExact(a.Operation,"N",out _) || !Rules.Inside(a.Site.At) || !Rules.Inside(a.Site.Other)))
                     || !Rules.Inside(a.Target) || a.Elapsed < 0 || a.Elapsed >= a.Duration ||
                     ((a.Kind == Order.Eat || a.Kind == Order.Sleep) && !taken.Add(a.Kind)) ||

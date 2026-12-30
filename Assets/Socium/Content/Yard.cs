@@ -16,6 +16,23 @@ namespace Socium
     public static class Yard
     {
         public static readonly Food Apple = new Food { Id = "food.apple", Name = "Яблоко", Model = "Apple", Duration = 80, Gain = 38 };
+        public static WorldState Shift(int seed = 4207)
+        {
+            var w=Create(seed);
+            w.Training=false;
+            w.Shop=new Workshop { Lead=1 };
+            w.Planks=8;
+            var lev=w.Find(1);
+            lev.Satiety=64;
+            lev.Thought="Нужна работа. На складе хватит досок на стол и спальню.";
+            var nina=w.Find(2);
+            nina.DecideAt=160;
+            nina.Thought="Не спала с трёх. В комнате опять будут пилить?";
+            w.People.Add(new Person { Id=4, Name="Вадим Карпов", Age=47, Hair=2, Skill=3, Outfit=1,
+                Job="Продавец", Satiety=58, Energy=72, At=new Cell(11,8), Next=new Cell(11,8),
+                Thought="Возьмусь за доставку. Могу и стену поставить.", DecideAt=200, Priority=2 });
+            return w;
+        }
         public static WorldState Create(int seed = 4207)
         {
             Apple.Validate();
