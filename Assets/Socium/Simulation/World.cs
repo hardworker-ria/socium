@@ -136,6 +136,7 @@ namespace Socium
                 case Order.Contribute: return Contribute(p,c);
                 case Order.Furnish:
                 case Order.Resell:
+                case Order.ScrapTable:
                 case Order.Contract:
                 case Order.Assign:
                 case Order.Priority:

@@ -32,7 +32,7 @@ namespace Socium
     }
 
     public enum Order { None, Walk, Eat, Sleep, Stop, Resume, Drop, Promote, Build, Remove, MoveBed, Accept, Decline, Outfit, Buy, Help, Plan, Haul, Work,
-        Contract, Assign, Priority, Quiet, Timber, Talk, Production, Line, Room, Portal, Partition, Cover, PickFruit, Break, Contribute, Apologize, PaidHelp, Postpone, TownWork, Answer, Commute, Restock, PowerPriority, Furnish, Resell, Pack, ServePie }
+        Contract, Assign, Priority, Quiet, Timber, Talk, Production, Line, Room, Portal, Partition, Cover, PickFruit, Break, Contribute, Apologize, PaidHelp, Postpone, TownWork, Answer, Commute, Restock, PowerPriority, Furnish, Resell, Pack, ServePie, ScrapTable }
     public enum Phase { Waiting, Walking, Using }
     public enum Reply { Upcoming, Open, Promised, Refused, Kept, Broken }
 
@@ -207,7 +207,7 @@ namespace Socium
 
     public static class Rules
     {
-        public const int Format = 1, Content = 1, Protocol = 8, Size = 24, Steps = 13;
+        public const int Format = 1, Content = 1, Protocol = 9, Size = 24, Steps = 13;
         public static int RoofCost(int tiles) => (tiles+3)/4;
         public const int WallPrice = 1500, FoodPrice = 2300;
         public static readonly Cell Seat=new Cell(16,7), Orchard=new Cell(6,7);

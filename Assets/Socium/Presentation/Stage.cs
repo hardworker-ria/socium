@@ -183,7 +183,7 @@ namespace Socium
                 var s=w.Shop;
                 if(s.Dropped) Put(s.Step==JobStep.PickUp?"Parcel":"OrderTable",s.Cargo.X+.5f,.052f,s.Cargo.Z+.5f);
                 else if(s.Step==JobStep.Saw) Put("Parcel",9.55f,.924f,15.26f);
-                else if(s.Step==JobStep.Load && !s.Resale) Put("OrderTable",9.55f,.925f,15.38f);
+                else if((s.Step==JobStep.Load && !s.Resale) || s.Scrapping) Put("OrderTable",9.55f,.925f,15.38f);
                 if(game.MarkRooms)
                 {
                     var map=game.ViewMap;
@@ -278,11 +278,12 @@ namespace Socium
             float rest=v.AtRest;
             float glance=rest*Ease((MathF.Cos(.63f*t+.86f*p.Id)-.42f)*2.1f);
             float weight=rest*MathF.Sin(.86f*t+p.Id*1.72f);
-            bool working=use && (a.Kind==Order.Work || townWork && a.Stage==1 && a.Repair!=Repair.Tea && a.Repair!=Repair.Kitchen && a.Repair!=Repair.Escort);
+            bool dismantling=production && game.State.Shop.Scrapping;
+            bool working=use && (a.Kind==Order.Work || dismantling || townWork && a.Stage==1 && a.Repair!=Repair.Tea && a.Repair!=Repair.Kitchen && a.Repair!=Repair.Escort);
             bool sawing=production && use && game.State.Shop.Step==JobStep.Saw &&
                 (!game.State.Shop.Quiet || !game.State.People.Exists(q=>q.Doing?.Kind==Order.Sleep));
             bool carry=production && (game.State.Shop.Step==JobStep.Supply || game.State.Shop.Step==JobStep.Deliver);
-            bool lifting=use && (a.Kind==Order.Haul || production && !sawing && game.State.Shop.Step!=JobStep.Saw);
+            bool lifting=use && (a.Kind==Order.Haul || production && !sawing && !dismantling && game.State.Shop.Step!=JobStep.Saw);
             float action=MathF.Sin(t*(sawing?8.6f:10.4f)+p.Id);
             float speech=MathF.Sin(t*4.4f+.9f*p.Id);
             float tired=Math.Max(0,55-p.Energy)/55f;

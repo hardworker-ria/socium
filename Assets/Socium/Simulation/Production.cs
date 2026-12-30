@@ -29,6 +29,7 @@ namespace Socium
                     return null;
             }
             if(cmd.Version!=shop.Revision) return "Заказ уже изменился";
+            if(cmd.Kind==Order.ScrapTable) return ChooseDismantle(person);
             if(cmd.Kind==Order.Assign)
             {
                 if(!shop.Active) return "Сначала возьмите заказ";
@@ -70,6 +71,22 @@ namespace Socium
             return null;
         }
 
+        string ChooseDismantle(Person person)
+        {
+            var s=State.Shop;
+            if(!s.CanDismantle) return "Можно разобрать только изготовленный, ещё не сданный стол";
+            if(State.Funds+s.WagesHeld<Workshop.AssemblyFee) return "Нужно 60 руб. на оплату сборки";
+            if(s.Step==JobStep.Deliver && (s.Worker==0 || State.Find(s.Worker)?.Doing?.Kind!=Order.Production)) return "Груз уже изменился";
+            // During delivery InterruptJob drops the table in the carrier's next cell.
+            // At the bench or an existing dropped cargo the table stays in place.
+            if(s.Worker!=0) Release(State.Find(s.Worker));
+            s.Furnish=false;
+            s.Step=JobStep.Dismantle;
+            s.Revision++;
+            s.Cause=Record(person,"Разобрать вместо сдачи. Отложено 60 руб. за сборку. Вернутся две доски.",s.Cause);
+            return null;
+        }
+
         static bool Ready(Person p) => p.Owner==1 && p.Doing==null && p.Queue.Count==0 && p.Stride==0
             && p.Priority>0 && p.Energy>25 && p.Satiety>30;
 
@@ -84,6 +101,7 @@ namespace Socium
                 if(!p.Autonomous || !Ready(p)) continue;
                 int score=p.Priority*50-p.At.Distance(s.Destination);
                 if(s.Step==JobStep.Saw) score+=(p.Id==s.Lead ? 300:0)+(p.Skill==0 ? 120:0)+p.WorkRate(State.Tick);
+                else if(s.Scrapping) score+=(p.Skill==0?120:0)+p.WorkRate(State.Tick);
                 else if(p.Skill==3) score+=20;
                 if(score<=high || !Grid.Path(p.Next,s.Destination,scratch)) continue;
                 high=score;
@@ -98,7 +116,7 @@ namespace Socium
             s.Worker=p.Id;
             s.Revision++;
             p.Blocked=false;
-            p.Doing=new Activity { Kind=Order.Production, Phase=Phase.Walking, Automatic=true, Why="Заказ на стол" };
+            p.Doing=new Activity { Kind=Order.Production, Phase=Phase.Walking, Automatic=true, Why=s.Scrapping?"Разборка стола":"Заказ на стол" };
             BeginStage(p);
         }
 
@@ -110,8 +128,9 @@ namespace Socium
             a.Phase=Phase.Walking;
             a.Target=s.Destination;
             a.Lease=State.Tick+1200;
-            a.Duration=s.Step==JobStep.Saw ? Assembly : 24;
+            a.Duration=s.Step==JobStep.Saw ? Assembly : s.Scrapping?Workshop.DismantleWork:24;
             a.Elapsed=s.Progress;
+            if(s.Scrapping) a.Source=0;
             a.Cause=Record(p,s.Task+". "+(s.Step==JobStep.Saw ?
                 (p.Skill==0?"Есть навык плотника. ":"")+(p.Energy<60?"От усталости работаю медленнее.":"") :
                 s.Dropped?"Подбираю оставленный груз.":"Заказ к "+Rules.Time(s.Due)+"."),s.Cause);
@@ -156,6 +175,11 @@ namespace Socium
                 s.Progress+=p.WorkRate(State.Tick)*(p.Skill==0?2:1);
                 a.Elapsed=s.Progress;
             }
+            else if(s.Scrapping)
+            {
+                a.Source+=p.WorkRate(State.Tick)+(p.Skill==0?50:0);
+                a.Elapsed=a.Source/100;
+            }
             else ++a.Elapsed;
             if(a.Elapsed<a.Duration) return;
             s.Progress=0;
@@ -181,7 +205,12 @@ namespace Socium
                 case JobStep.Saw:
                     s.Builder=p.Id;
                     s.Step=JobStep.Load;
-                    s.Cause=Record(p,"Стол собран. "+(s.Furnish?"Отнести в зал ожидания.":"Нужно отнести к воротам."),a.Cause);
+                    s.Cause=Record(p,"Стол собран. "+(s.Furnish?"Отнести в зал ожидания.":"Нужно отнести к воротам.")+" До сдачи его можно разобрать.",a.Cause);
+                    break;
+                case JobStep.Dismantle:
+                    FinishDismantle(p);
+                    s.Step=JobStep.Offer;
+                    s.Dropped=s.Resale=s.Furnish=false;
                     break;
                 case JobStep.Deliver:
                     FinishTable(p);
@@ -197,6 +226,25 @@ namespace Socium
             Release(p);
         }
 
+        void TableWage(Workshop s,Person worker,int amount,string name)
+        {
+            State.Balance-=amount;
+            worker.Wallet+=amount;
+            worker.ChangedAt=State.Tick;
+            State.Ledger.Add(new Transfer { Operation=s.Operation+"/"+name, From=1, To=1000+worker.Id, Cents=amount,
+                Tick=State.Tick, Description=name+" · "+worker.Name });
+        }
+        void FinishDismantle(Person worker)
+        {
+            var s=State.Shop;
+            TableWage(s,State.Find(s.Builder),Workshop.AssemblyFee,"Сборка");
+            State.Planks+=Workshop.ReclaimedWood;
+            s.Porter=0;
+            s.Scrapped++;
+            s.Cause=Record(worker,"Стол разобран. Две доски на склад, одна потеряна. Сборка оплачена: 60 руб. Продажи нет.",
+                worker.Doing.Cause,-Workshop.AssemblyFee);
+        }
+
         void FinishTable(Person courier)
         {
             var s=State.Shop;
@@ -210,16 +258,8 @@ namespace Socium
                 State.Balance+=price;
                 State.Ledger.Add(new Transfer { Operation=s.Operation, From=5, To=1, Cents=price, Tick=State.Tick, Description="Продан стол" });
             }
-            void Wage(Person worker,int amount,string name)
-            {
-                State.Balance-=amount;
-                worker.Wallet+=amount;
-                worker.ChangedAt=State.Tick;
-                State.Ledger.Add(new Transfer { Operation=s.Operation+"/"+name, From=1, To=1000+worker.Id, Cents=amount,
-                    Tick=State.Tick, Description=name+" · "+worker.Name });
-            }
-            if(!s.Resale) Wage(State.Find(s.Builder),Workshop.AssemblyFee,"Сборка");
-            Wage(courier,Workshop.DeliveryFee,"Доставка");
+            if(!s.Resale) TableWage(s,State.Find(s.Builder),Workshop.AssemblyFee,"Сборка");
+            TableWage(s,courier,Workshop.DeliveryFee,"Доставка");
             if(s.Furnish)
             {
                 s.Joiner=s.Builder;

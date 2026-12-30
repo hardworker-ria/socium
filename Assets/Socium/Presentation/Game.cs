@@ -161,7 +161,7 @@ namespace Socium
                 Version = Menu!=Order.None && Menu==kind ? menuVersion :
                     answer ? State.Roof.Version :
                     kind == Order.Sleep || kind == Order.MoveBed ? State.BedVersion : State.AppleVersion };
-            if(kind==Order.Assign || kind==Order.Contract || kind==Order.Furnish || kind==Order.Resell)
+            if(kind==Order.Assign || kind==Order.Contract || kind==Order.Furnish || kind==Order.Resell || kind==Order.ScrapTable)
                 c.Version=Menu==kind?menuVersion:State.Shop.Revision;
             if((kind==Order.Pack || kind==Order.ServePie) && State.District!=null) c.Version=State.District.Food.Revision;
             if(kind==Order.PowerPriority && State.District!=null) c.Version=State.District.ElectricalVersion;
