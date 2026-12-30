@@ -184,9 +184,9 @@ namespace Socium
             }
             if (game.Roof) Put("Roof",11.5f,0,13.5f);
             if (w.Stock>0 && !picked) Put("Apple",10.5f,.868f,13.31f);
-            Put("Bed",w.Bed.X+.5f,.04f,w.Bed.Z+1);
-            Shade(w.Bed.X+.5f,w.Bed.Z+.6f,.87f);
-            Shade(w.Bed.X+.5f,w.Bed.Z+1.4f,.87f);
+            Put("Bed",(w.Bed.X+w.Head.X+1)*.5f,.04f,(w.Bed.Z+w.Head.Z+1)*.5f,w.BedDirection*HalfPi);
+            Shade(w.Bed.X+.5f,w.Bed.Z+.5f,.87f);
+            Shade(w.Head.X+.5f,w.Head.Z+.5f,.87f);
             foreach (var p in w.People)
             {
                 Actor(p,game,dt);
@@ -209,7 +209,15 @@ namespace Socium
                 Put(game.PreviewError==null?"Ghost":"Blocked",e.At.X+(e.Vertical?0:.5f),.044f,e.At.Z+(e.Vertical?.5f:0),e.Vertical?HalfPi:0);
             }
             if (game.Tool==Order.MoveBed)
-                Put(game.PreviewError==null?"Target":"Deny",game.Hover.X+.5f,.09f,game.Hover.Z+.5f);
+            {
+                var foot=game.Hover;
+                var head=Rules.Step(foot,game.BedRotation);
+                var side=Rules.Step(foot,game.BedRotation+3);
+                string mark=game.PreviewError==null?"QuietTile":"LoudTile";
+                Put(mark,foot.X+.5f,.094f,foot.Z+.5f);
+                Put(mark,head.X+.5f,.094f,head.Z+.5f);
+                Put(game.PreviewError==null?"Target":"Deny",side.X+.5f,.09f,side.Z+.5f);
+            }
             var active = game.Selected?.Doing;
             if (active!=null && active.Phase!=Phase.Using) Put("Target",active.Target.X+.5f,.091f,active.Target.Z+.5f);
         }
@@ -237,7 +245,8 @@ namespace Socium
             v.Fresh=false;
             var bed=game.State.Bed;
             float floor=(p.X>=8 && p.X<15 && p.Z>=11 && p.Z<16 || p.X>=10.5f && p.X<12.5f) ? .054f:0;
-            float x=Blend(v.X,bed.X+.5f,v.Lying), z=Blend(v.Z,bed.Z+.1f,v.Lying);
+            var dir=Rules.Directions[game.State.BedDirection];
+            float x=Blend(v.X,bed.X+.5f-dir.X*.4f,v.Lying), z=Blend(v.Z,bed.Z+.5f-dir.Z*.4f,v.Lying);
             float stride=MathF.Sin(v.Cycle)*v.Walking;
             bool production=a?.Kind==Order.Production;
             bool sitting=use && a.Kind==Order.Break && a.Target==Rules.Seat;
@@ -256,7 +265,7 @@ namespace Socium
             float breathe=.005f*MathF.Sin(t*2.83f+p.Id);
             float shift=(1-v.Walking)*(.014f*MathF.Sin(.994f*t+p.Id));
             float bob=-.038f*stride*stride;
-            var anchor = T(shift+.022f*stride,bob-.264f*sit,-.926f*sit)*X(-v.Lying*HalfPi)*Y(Blend(v.Angle,MathF.PI,v.Lying))*T(x,floor+v.Lying*.788f,z);
+            var anchor = T(shift+.022f*stride,bob-.264f*sit,-.926f*sit)*X(-v.Lying*HalfPi)*Y(Blend(v.Angle,MathF.PI+game.State.BedDirection*HalfPi,v.Lying))*T(x,floor+v.Lying*.788f,z);
             var hips=T(0,.841f,0)*anchor;
             var torso=Z(.037f*stride+shift)*Y(-.1f*stride+(sawing?.13f*action:0))*X(lean+(eating?.13f:0))*T(0,breathe,0)*hips;
             var head=M.CreateScale(.671f,.717f,.68f)*X(.034f+.14f*tired+(sawing?.24f:talking?.11f*speech:.033f*MathF.Sin(t*2)))*Y(attention+.07f*stride)*T(0,.688f,0)*torso;

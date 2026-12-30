@@ -28,6 +28,7 @@ namespace Socium
         public List<Fact> Events;
         public bool DoorBlocked, Training;
         public Cell Bed;
+        public int BedDirection;
         public int MapVersion, Balance, Planks, Stock, AppleVersion, BedVersion;
 
         public static Frame Capture(WorldState w, int player, int speed, long since, int map)
@@ -35,7 +36,7 @@ namespace Socium
             var f = new Frame { Protocol = Rules.Protocol, Content = Rules.Content, Player = player, Speed = speed,
                 From = since, Tick = w.Tick, MapVersion = w.MapVersion, Balance = w.Balance, Planks = w.Planks,
                 Stock = w.Stock, AppleVersion = w.AppleVersion, BedVersion = w.BedVersion, Roof = w.Roof, Shop=w.Shop, FruitAt=w.FruitAt,
-                DoorBlocked = w.DoorBlocked, Training = w.Training, Bed = w.Bed, People = new List<Person>() };
+                DoorBlocked = w.DoorBlocked, Training = w.Training, Bed = w.Bed, BedDirection=w.BedDirection, People = new List<Person>() };
             foreach (var p in w.People) if (p.ChangedAt>since) f.People.Add(p);
             if (map != w.MapVersion || since < 0) { f.HasMap=true; f.Walls=w.Walls; f.Doors=w.Doors; f.Cover=w.Cover; }
             f.Events = new List<Fact>();
@@ -64,6 +65,7 @@ namespace Socium
             w.DoorBlocked = DoorBlocked;
             w.Training = Training;
             w.Bed = Bed;
+            w.BedDirection=BedDirection;
             w.Balance = Balance;
             w.Planks = Planks;
             w.Stock = Stock;

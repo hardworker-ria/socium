@@ -1,5 +1,5 @@
 #!/bin/sh
-# Use original Sound WAV takes as input. The game ships the five cut cues.
+# Use original Sound WAV takes as input. The game ships the cut cues.
 set -eu
 cd "$(dirname "$0")/.."
 dest=Assets/Socium/Art/Resources
@@ -11,3 +11,6 @@ cut_cue ArtSource/Foley.wav 2.565 0.35 30 0.31 FloorStep
 cut_cue ArtSource/Foley.wav 5.94 0.76 7 0.72 Bite
 cut_cue ArtSource/Entrance.wav 0.02 0.49 1.65 0.45 PathStep
 cut_cue ArtSource/Entrance.wav 2.17 1.26 1.9 1.22 Latch
+cut_cue ArtSource/Workshop.wav 0.046 0.988 6 0.952 SawStroke
+cut_cue ArtSource/Workshop.wav 1.100 0.930 8 0.894 SawReturn
+cut_cue ArtSource/Workshop.wav 4.033 0.410 1.9 0.37 Hammer

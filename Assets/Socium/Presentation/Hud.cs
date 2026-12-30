@@ -160,7 +160,7 @@ namespace Socium
                 if(Button("Помогу",23,next+101,110,33,true)) Send(Order.Accept);
                 if(Button("Не смогу",139,next+101,116,33)) Send(Order.Decline);
                 if(Button("За 80 руб.",23,next+139,110,30,false,13)) Send(Order.PaidHelp);
-                if(Button("В 08:50",139,next+139,116,30,false,13)) Send(Order.Postpone);
+                if(Button("В "+Rules.Time(r.Due+1800),139,next+139,116,30,false,13)) Send(Order.Postpone);
             }
             else if(r.State!=Reply.Upcoming)
             {

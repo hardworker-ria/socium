@@ -207,6 +207,8 @@ internal static class Program
         Test("Разъезд в коридоре с одним карманом",Shift.Corridor);
         Test("Обида за шум, отказ и извинение",Shift.Grudge);
         Test("Платный ремонт, перенос и срыв обещания",Shift.Neighbor);
+        Test("Кровать в четырёх направлениях, подход, сохранение, сеть и ввод",Shift.Rotate);
+        Test("Мастерская на слух, перерыв и тишина",Shift.ToolsAudio);
         Console.WriteLine($"Прошло {passed} проверок");
     }
 

@@ -38,11 +38,12 @@ namespace Socium
             foreach (var o in Obstacles) if (o == c) return true;
             return false;
         }
-        public bool Free(Cell c) => Rules.Inside(c) && c != w.Bed && c != w.Bed.Offset(0,1) && !Fixed(c) && (w.Shop==null || c!=Workshop.Bench);
+        Cell? previewBed, previewHead;
+        public bool Free(Cell c) => Rules.Inside(c) && c != (previewBed??w.Bed) && c != (previewHead??w.Head) && !Fixed(c) && (w.Shop==null || c!=Workshop.Bench);
         public Cell Use(Order kind, Cell at) => kind switch
         {
             Order.Eat => Rules.Table.Offset(0,-1),
-            Order.Sleep => w.Bed.Offset(-1,0),
+            Order.Sleep => w.BedSide,
             Order.Help => Rules.Gate, _ => at
         };
         public bool Usable(Order kind) =>
@@ -106,15 +107,16 @@ namespace Socium
                 || e.Equals(Edge.Between(Rules.Table,Use(Order.Eat,default))) || e.Equals(Edge.Between(Rules.Depot,Rules.Depot.Offset(0,-1)))))
                 return "Перекрыт доступ к предмету";
             if(w.Shop!=null && e.Equals(Edge.Between(Rules.Seat,Rules.Seat.Offset(0,1)))) return "Мешает скамейка";
-            if (e.Equals(Edge.Between(w.Bed, w.Bed.Offset(0,1)))) return "Мешает кровать";
+            if (e.Equals(Edge.Between(w.Bed, w.Head))) return "Мешает кровать";
             foreach (var p in w.People)
                 if (p.Stride > 0 && Edge.Between(p.At,p.Next).Equals(e)) return "Здесь проходит человек";
             return null;
         }
-        public string BedError(Cell c)
+        public string BedError(Cell c,int facing=0)
         {
-            var head = c.Offset(0,1);
-            var side = c.Offset(-1,0);
+            if((uint)facing>3) return "Неверный поворот";
+            var head=Rules.Step(c,facing);
+            var side=Rules.Step(c,facing+3);
             foreach (var p in w.People) if (p.Doing?.Kind == Order.Sleep) return "Кровать занята";
             if(w.Shop!=null && (c==Workshop.Bench || head==Workshop.Bench || side==Workshop.Bench || c==Workshop.Station || head==Workshop.Station ||
                 w.Shop.Dropped && (c==w.Shop.Cargo || head==w.Shop.Cargo))) return "Мешает мастерская или груз";
@@ -122,6 +124,26 @@ namespace Socium
                 || Busy(c) || Busy(head) || Closed(Edge.Between(c,head)) || Closed(Edge.Between(c,side))
                 || c == Rules.Depot || head == Rules.Depot || c == Use(Order.Eat,default) || head == Use(Order.Eat,default) || c == Rules.Gate || head == Rules.Gate)
                 return "Для кровати и подхода нужно свободное место";
+            if(w.Shop==null) return null;
+            bool Obstructed(Edge door) => c==door.At || c==door.Other || head==door.At || head==door.Other;
+            if(Obstructed(Rules.Door) || w.Doors.Exists(Obstructed)) return "Мешает открытию двери";
+            var planned=new Map(w) { previewBed=c,previewHead=head };
+            foreach(var who in w.People)
+            {
+                var job=who.Doing;
+                if(job==null) continue;
+                if(job.Target==c || job.Target==head) return "Здесь запланировано действие";
+                if(!job.Project || job.Covering) continue;
+                if(job.Contains(Edge.Between(c,head)) || job.Contains(Edge.Between(c,side))) return "Пересечение с чертежом";
+                planned.walls.Add(job.Site);
+                foreach(var e in job.Remaining) if(!e.Equals(job.Portal)) planned.walls.Add(e);
+                if(job.Site.Equals(job.Portal)) planned.walls.Remove(job.Site);
+            }
+            var path=new List<Cell>();
+            bool Reach(Cell dest) => planned.Path(Rules.Depot,dest,path);
+            if(!Reach(side) || !Reach(Workshop.Station) || !Reach(Rules.Gate) || !Reach(Use(Order.Eat,default))
+                || !Reach(Rules.Orchard)) return "Перекрыт подход к мебели или выход";
+            foreach(var person in w.People) if(!Reach(person.Next)) return "Житель останется без прохода";
             return null;
         }
     }

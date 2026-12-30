@@ -10,10 +10,11 @@ namespace Socium
             var sites=new List<Edge>();
             string error=Grid.Blueprint(cmd,sites,out var portal);
             if(error!=null) return error;
-            if(p.Doing!=null || p.Queue.Count>0) return "Сначала освободите строителя";
+            if((p.Doing!=null && p.Doing.Kind!=Order.Break) || p.Queue.Count>0) return "Сначала освободите строителя";
             if(!Grid.Path(p.Next,Rules.Depot,scratch)) return "Нет пути к складу досок";
             if(!Grid.Path(Rules.Depot,sites[0].At,scratch) && !Grid.Path(Rules.Depot,sites[0].Other,scratch))
                 return "Строитель не может подойти к стене";
+            EndBreak(p);
             routes[p.Id].Clear();
             p.Doing = new Activity { Kind=Order.Haul, Operation=cmd.Id, Site=sites[0], Target=Rules.Depot,
                 Phase=Phase.Walking, Lease=State.Tick+1200, Duration=24, Why="Строительство по вашему чертежу",
@@ -34,7 +35,7 @@ namespace Socium
             var alternative=target==e.At?e.Other:e.At;
             if(!Grid.Path(p.At,target,scratch) || (Grid.Busy(target) && target!=p.At && Grid.Path(p.At,alternative,scratch))) target=alternative;
             a.Target=target;
-            Record(p,a.Portal.Equals(e)?"Ставлю дверь.":$"Несущая рама. Осталось {a.Units} м.",a.Cause);
+            Record(p,a.Portal.Equals(e)?"Ставлю дверь.":$"Ставлю стену. Осталось {a.Units} м.",a.Cause);
         }
         void AdvanceProject(Person p)
         {

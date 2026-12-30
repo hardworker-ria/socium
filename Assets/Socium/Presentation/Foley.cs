@@ -8,6 +8,10 @@ namespace Socium
         public event Action<string,float> Sound;
         public float UiVolume=.65f, WorldVolume=.65f;
         readonly Dictionary<int,Cell> positions=new Dictionary<int,Cell>();
+        readonly Dictionary<int,long> nextHammer=new Dictionary<int,long>();
+        int lastCut;
+        long nextStroke;
+        bool pull;
         long heardTick=-1;
         WorldState soundWorld;
         bool audioPanel;
@@ -17,8 +21,23 @@ namespace Socium
         {
             var w=State;
             bool silence=w!=soundWorld || w.Tick<heardTick || w.Tick-heardTick>20;
-            if (silence) positions.Clear();
+            if (silence)
+            {
+                positions.Clear();
+                nextHammer.Clear();
+                nextStroke=w.Tick;
+                pull=false;
+            }
             if (!silence && w.Tick==heardTick) return;
+            int cut=w.Shop?.Progress??0;
+            if(!silence && cut>lastCut && w.Tick>=nextStroke)
+            {
+                // Workshop progress only advances while the saw is running.
+                Sound?.Invoke(pull?"SawReturn":"SawStroke",WorldVolume*.68f);
+                pull=!pull;
+                nextStroke=w.Tick+21*Math.Max(1,Speed);
+            }
+            lastCut=cut;
             foreach(var p in w.People)
             {
                 if(!silence && positions.TryGetValue(p.Id,out var old))
@@ -29,6 +48,12 @@ namespace Socium
                         else Sound?.Invoke(p.At.X>=8 && p.At.X<15 && p.At.Z>=11 && p.At.Z<16 ? "FloorStep" : "PathStep",WorldVolume*.53f);
                     }
                     var a=p.Doing;
+                    if(a?.Kind==Order.Work && a.Phase==Phase.Using &&
+                        (!nextHammer.TryGetValue(p.Id,out var next) || w.Tick>=next))
+                    {
+                        Sound?.Invoke("Hammer",WorldVolume*.54f);
+                        nextHammer[p.Id]=w.Tick+11*Math.Max(1,Speed);
+                    }
                     if(a?.Kind==Order.Eat && a.Phase==Phase.Using && a.Elapsed>=34 && a.Elapsed-(w.Tick-heardTick)<34)
                         Sound?.Invoke("Bite",WorldVolume*.7f);
                 }

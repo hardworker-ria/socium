@@ -113,13 +113,12 @@ namespace Socium
                     return Manage(p,c);
                 case Order.Talk:
                 case Order.Apologize: return Talk(p,c.Index,c.Kind==Order.Apologize);
-                case Order.Cover: EndBreak(p); return RoofPlan(p,c);
+                case Order.Cover: return RoofPlan(p,c);
                 case Order.Partition:
                 case Order.Line:
                 case Order.Room:
                 case Order.Portal:
                 case Order.Plan:
-                    EndBreak(p);
                     return Plan(p,c);
                 case Order.Build:
                     if(!State.Training) return "В новом дворе нужны доставка и работа";
@@ -148,9 +147,10 @@ namespace Socium
                     return null;
                 case Order.MoveBed:
                     if (c.Version != State.BedVersion) return "Кровать уже перенесли";
-                    string problem = Grid.BedError(c.At);
+                    string problem = Grid.BedError(c.At,c.Index);
                     if (problem != null) return problem;
                     State.Bed = c.At;
+                    State.BedDirection=c.Index;
                     State.BedVersion++;
                     ChangedMap();
                     Record(null, "Кровать перенесена.", at:c.At);
@@ -373,7 +373,7 @@ namespace Socium
                     State.Shop.Task+" · "+a.Why,a.Cause);
             a.Phase = Phase.Using;
             if (a.Kind == Order.Eat) p.Facing = 0;
-            if (a.Kind == Order.Sleep) p.Facing = 1;
+            if (a.Kind == Order.Sleep) p.Facing = (1+State.BedDirection)&3;
             if(a.Kind==Order.PickFruit) p.Facing=1;
             if(a.Kind==Order.Break) p.Facing=a.Target==Rules.Seat?2:p.Skill==1?0:1;
             if(a.Kind==Order.Production) { ProductionTick(p); return; }

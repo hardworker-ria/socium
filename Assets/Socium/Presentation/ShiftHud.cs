@@ -152,7 +152,8 @@ namespace Socium
             Tab("Комната",Order.Room,155,83);
             Tab("Дверь",Order.Portal,242,67);
             Tab("Демонтаж",Order.Remove,313,92);
-            Tab("Перенос кровати",Order.MoveBed,409,138);
+            if(Tool!=Order.MoveBed) Tab("Перенос кровати",Order.MoveBed,409,138);
+            else if(Button("Повернуть   /   R",x+409,y-100,138,32,true,13)) BedRotation=(BedRotation+1)&3;
             Tab("Пол и крыша",Order.Cover,551,96);
             if(State.Training)
             {
@@ -161,7 +162,7 @@ namespace Socium
             else Tab("Спальня",Order.Partition,651,113);
             int units=Math.Max(1,Preview.Count);
             bool first=(Tool==Order.Line || Tool==Order.Room) && anchor==null;
-            string info=Tool==Order.Remove?"Отменить проект или вернуть доску":Tool==Order.MoveBed?"1 × 2 м · подход слева":
+            string info=Tool==Order.Remove?"Отменить проект или вернуть доску":Tool==Order.MoveBed?("1 × 2 м   /   "+BedRotation*90+"°   /   Кольцо отмечает подход"):
                 first?"Укажите начало и конец двумя щелчками":(HoverEdge.Equals(Rules.Door) && Tool==Order.Build?"Закроет выход! ":"")+
                 $"{units} м    /    {units} дос.    /    {15*units} руб.    /    Строит "+Selected.FirstName;
             if(Tool==Order.Cover)

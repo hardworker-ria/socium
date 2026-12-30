@@ -27,6 +27,7 @@ namespace Socium
         public int Speed => client != null ? client.Speed : Timer.Speed;
         public bool Roof, Follow;
         public Order Tool;
+        public int BedRotation;
         public Cell Hover;
         public Edge HoverEdge;
         public string PreviewError;
@@ -75,6 +76,7 @@ namespace Socium
         void SetTool(Order tool)
         {
             Tool=tool;
+            if(tool==Order.MoveBed) BedRotation=State.BedDirection;
             anchor=null;
             Menu=Order.None;
             Preview.Clear();
@@ -137,6 +139,7 @@ namespace Socium
                     kind == Order.Sleep || kind == Order.MoveBed ? State.BedVersion : State.AppleVersion };
             if(kind==Order.Assign || kind==Order.Contract)
                 c.Version=Menu==kind?menuVersion:State.Shop.Revision;
+            if(kind==Order.MoveBed) c.Index=BedRotation;
             if(kind==Order.Contribute) c.Version=(int)Selected.Wallet;
             if(kind==Order.Talk || kind==Order.Apologize) c.Index=partner;
             if(kind==Order.Partition || kind==Order.Portal || kind==Order.Line || kind==Order.Room) c=Shape();
@@ -253,7 +256,8 @@ namespace Socium
             if (input.Speed >= 0) SpeedTo(input.Speed);
             if (input.Save) Save();
             if (input.Load) Load();
-            if (input.ToggleRoof) Roof = !Roof;
+            if(input.ToggleRoof && Tool==Order.MoveBed) BedRotation=(BedRotation+1)&3;
+            else if(input.ToggleRoof) Roof=!Roof;
             if (input.Journal) { journal=!journal; history=0; }
             if (input.Build) SetTool(Tool==Order.Build ? Order.None : Order.Build);
             if (input.Follow) Track();
@@ -279,7 +283,7 @@ namespace Socium
             {
                 var map=ViewMap;
                 Preview.Clear();
-                PreviewError = Tool==Order.Cover?map.CoverError(Hover,RoofPreview):Shaping ? map.Blueprint(Shape(),Preview,out _) : Tool==Order.MoveBed ? map.BedError(Hover) :
+                PreviewError = Tool==Order.Cover?map.CoverError(Hover,RoofPreview):Shaping ? map.Blueprint(Shape(),Preview,out _) : Tool==Order.MoveBed ? map.BedError(Hover,BedRotation) :
                     Tool==Order.Build && State.Shop!=null ? map.Blueprint(Shape(),Preview,out _) : map.BuildError(HoverEdge,Tool==Order.Remove);
             }
             uiHover=consumed=false;
@@ -340,7 +344,7 @@ namespace Socium
             if(State.Shop!=null && (Hover==new Cell(7,7) || Hit(7.5f,1.66f,7.5f,1.14f))) Menu=Order.PickFruit;
             else if(State.Shop!=null && (Hover==new Cell(12,7) || Hit(12.5f,.25f,7.5f,.46f))) Menu=Order.Timber;
             else if (!Roof && (Hit(10.5f,.951f,13.31f,.687f) || Hover==Rules.Table)) Menu=State.Stock>0?Order.Eat:Order.Buy;
-            else if ((!Roof || !house) && (Hit(b.X+.5f,.52f,b.Z+.5f,.68f) || Hit(b.X+.5f,.56f,b.Z+1.5f,.7f))) Menu=Order.Sleep;
+            else if ((!Roof || !house) && (Hit(b.X+.5f,.52f,b.Z+.5f,.68f) || Hit(State.Head.X+.5f,.56f,State.Head.Z+.5f,.7f))) Menu=Order.Sleep;
             else if (input.Right && Rules.Inside(Hover)) Menu=Order.Walk;
             menuVersion=Menu==Order.Sleep?State.BedVersion:State.AppleVersion;
         }

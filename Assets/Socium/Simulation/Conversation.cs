@@ -15,7 +15,8 @@ namespace Socium
         {
             var q=State.Find(other);
             if(q==null || p==q || q.Owner!=1) return "Нужен собеседник";
-            if(p.Doing!=null && p.Doing.Kind!=Order.Break || q.Doing!=null && q.Doing.Kind!=Order.Break || q.Stride>0 || p.Queue.Count+q.Queue.Count>0)
+            if((p.Doing!=null && p.Doing.Kind!=Order.Break) || (q.Doing!=null && q.Doing.Kind!=Order.Break)
+                || q.Stride>0 || p.Queue.Count+q.Queue.Count>0)
                 return "Поговорите, когда оба освободятся";
             if(q.Energy<=25 || q.Satiety<=20) return q.FirstName+" просит сначала дать отдохнуть и поесть";
             if(apology && !q.Upset(p.Id,State.Tick)) return "Обиды за шум уже нет";

@@ -30,12 +30,13 @@ namespace Socium
     {
         string RoofPlan(Person p,Command cmd)
         {
-            if(p.Doing!=null || p.Queue.Count>0) return "Сначала освободите строителя";
+            if((p.Doing!=null && p.Doing.Kind!=Order.Break) || p.Queue.Count>0) return "Сначала освободите строителя";
             var tiles=new List<Cell>();
             string err=Grid.CoverError(cmd.At,tiles);
             if(err!=null) return err;
             if(!Grid.Path(p.Next,Rules.Depot,scratch)) return "Нет пути к складу";
             if(!Grid.Path(Rules.Depot,cmd.At,scratch)) return "Выберите свободную клетку внутри комнаты";
+            EndBreak(p);
             p.Doing=new Activity { Kind=Order.Haul, Tiles=tiles, Site=new Edge(cmd.At), Target=Rules.Depot, Operation=cmd.Id,
                 Phase=Phase.Walking, Lease=State.Tick+1200, Duration=24, Why="Пол и крыша",
                 Cause=Record(p,$"За досками для крыши. Площадь {tiles.Count} кв. м.") };

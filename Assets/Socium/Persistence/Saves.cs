@@ -40,7 +40,7 @@ namespace Socium
                 throw new NotSupportedException("Другая версия мира. Выберите новый слот.");
             if (w.Stock < 0 || w.Stock > 1 || w.Balance < 0 || w.Seller < 0 || w.AvailableWood < 0 || w.Funds < 0 || w.Tick < 0 ||
                 w.Roof == null || w.Find(w.Roof.To) == null || w.People.Count == 0 || !Rules.Inside(w.Bed) ||
-                !Rules.Inside(w.Bed.Offset(0,1))) throw new InvalidDataException("Повреждены данные двора");
+                (uint)w.BedDirection>3 || !Rules.Inside(w.Head) || !Rules.Inside(w.BedSide)) throw new InvalidDataException("Повреждены данные двора");
             var edges = new HashSet<Edge>();
             foreach (var e in w.Walls)
                 if (!Rules.Inside(e.At) || !Rules.Inside(e.Other) || !edges.Add(e) || e.Equals(Rules.Door))

@@ -350,6 +350,77 @@ internal static class Shift
         Check(later.State.Roof.Trust==57,"Обещание в другой срок");
     }
 
+    public static void Rotate()
+    {
+        for(int i=0;i<4;i++)
+        {
+            var w=New();
+            var s=w.State;
+            var at=new Cell(13,13);
+            w.Submit(new Command { Actor=1,Kind=Order.MoveBed,At=at,Index=i });
+            Step(w);
+            Check(s.Processed.Last().Accepted && s.BedDirection==i,"Ориентация "+i);
+            w.Submit(new Command { Actor=2,Kind=Order.Sleep,Version=s.BedVersion });
+            Until(w,()=>s.Find(2).Doing?.Phase==Phase.Using);
+            Step(w,80);
+            w=Copy(w);
+            var view=new WorldState();
+            Wire<Frame>.Decode(Wire<Frame>.Encode(Frame.Capture(w.State,2,1,-1,-1))).Apply(view);
+            Check(view.BedDirection==i && view.Find(2).At==view.BedSide && !w.Grid.Free(view.Head),"Положение в снимке");
+            using var g=new Game(Path.GetTempPath(),w.State);
+            g.Stage.Build(g,1);
+            var pillow=g.Stage.Parts.Single(p=>p.Name=="Bed").Matrix;
+            Check(Math.Abs(pillow.M31-Rules.Directions[i].X)<.01f && Math.Abs(pillow.M33-Rules.Directions[i].Z)<.01f,"Направление модели");
+            Until(w,()=>w.State.Find(2).LastGain>0);
+        }
+        var blocked=New();
+        blocked.Submit(new Command { Actor=1,Kind=Order.MoveBed,At=new Cell(11,11) });
+        Step(blocked);
+        Check(!blocked.State.Processed.Last().Accepted && blocked.State.BedVersion==0,"Занят вход");
+        using var play=new Game(Path.GetTempPath(),Yard.Shift());
+        var ui=new Canvas { Measure=(s,h,b)=>s.Length*h*.53f };
+        var f=new InputFrame { Size=new Vector2(1366,768),ToggleRoof=true };
+        play.Tool=Order.MoveBed;
+        play.Frame(f,ui,0);
+        f.ToggleRoof=false;
+        f.Mouse=play.Project(13.5f,0,13.5f);
+        f.Left=true;
+        play.Frame(f,ui,0);
+        play.Server.Step();
+        Check(play.State.BedDirection==1 && !play.Roof,"Поворот из интерфейса");
+    }
+
+    public static void ToolsAudio()
+    {
+        using var g=new Game(Path.GetTempPath(),Yard.Shift());
+        var ui=new Canvas { Measure=(s,h,b)=>s.Length*h*.53f };
+        var f=new InputFrame { Size=new Vector2(1366,768) };
+        int saw=0,hammer=0;
+        g.Sound+=(name,level)=>{
+            if(name.StartsWith("Saw"))
+            {
+                Check(!g.State.Shop.Quiet || g.Server.Reserved(Order.Sleep)==null,"Пила в тихое время");
+                saw++;
+            }
+            if(name=="Hammer") hammer++;
+        };
+        g.Frame(f,ui,0);
+        g.Send(Order.Quiet,index:1);
+        g.Send(Order.Contract);
+        for(int i=0;i<470;i++) g.Frame(f,ui,.1f);
+        Check(saw>0 && hammer==0,"Звук верстака");
+        int before=saw;
+        g.SpeedTo(0);
+        for(int i=0;i<30;i++) g.Frame(f,ui,.1f);
+        Check(saw==before,"Звук на паузе");
+        g.SpeedTo(2);
+        g.Tool=Order.Partition;
+        g.Send(Order.Partition);
+        g.Tool=Order.None;
+        for(int i=0;i<109;i++) g.Frame(f,ui,.1f);
+        Check(hammer>0,"Молоток на стройке");
+    }
+
     public static void Controls(int width,int height)
     {
         var all=Geometry.Read(File.ReadAllBytes("Assets/Socium/Art/Resources/Yard.bytes"));

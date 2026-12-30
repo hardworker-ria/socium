@@ -163,6 +163,9 @@ namespace Socium
         public long Tick, Sequence, LastEvent;
         public int Stock = 1, Planks = 12, Balance = 32000, Seller, AppleVersion, BedVersion;
         public Cell Bed = new Cell(13, 13);
+        public int BedDirection;
+        public Cell Head => Rules.Step(Bed,BedDirection);
+        public Cell BedSide => Rules.Step(Bed,BedDirection+3);
         public bool DoorBlocked;
         public Invitation Roof = new Invitation();
         public List<Edge> Walls = new List<Edge>();
@@ -179,7 +182,7 @@ namespace Socium
 
     public static class Rules
     {
-        public const int Format = 1, Content = 1, Protocol = 4, Size = 24, Steps = 13;
+        public const int Format = 1, Content = 1, Protocol = 5, Size = 24, Steps = 13;
         public static int RoofCost(int tiles) => (tiles+3)/4;
         public const int WallPrice = 1500, FoodPrice = 2300;
         public static readonly Cell Seat=new Cell(16,7), Orchard=new Cell(6,7);
@@ -187,6 +190,11 @@ namespace Socium
         public static readonly Cell Table = new Cell(10, 13), Gate = new Cell(15, 5);
         public static readonly Edge Door = new Edge(new Cell(11, 11));
         public static readonly Cell[] Directions = { new Cell(0,1), new Cell(1,0), new Cell(0,-1), new Cell(-1,0) };
+        public static Cell Step(Cell origin,int direction)
+        {
+            var d=Directions[direction&3];
+            return origin.Offset(d.X,d.Z);
+        }
         public static bool Inside(Cell c) => c.Floor == 0 && (uint)c.X < Size && (uint)c.Z < Size;
         public static float Daylight(long tick)
         {
