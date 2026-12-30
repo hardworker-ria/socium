@@ -94,7 +94,7 @@ namespace Socium
                 else if(Button($"+{p.Wallet/100} руб. в кассу",x+110,buttons-3,151,24,false,12)) Send(Order.Contribute);
                 if(Button("Работа   /   "+new[]{"выкл","обычно","в первую очередь"}[p.Priority],x+12,buttons+26,249,30,p.Priority==2,13))
                     Send(Order.Priority,index:(p.Priority+1)%3);
-                if(Button(w.Stock==0?"Купить еду":"Поесть",x+12,buttons+62,121,31)) Send(w.Stock==0?Order.Buy:Order.Eat);
+                if(Button(Meal==Order.Buy?"Купить еду":Meal==Order.ServePie?"Пирожок":"Поесть",x+12,buttons+62,121,31)) Send(Meal);
                 if(Button("Лечь спать",x+139,buttons+62,122,31)) Send(Order.Sleep);
                 buttons+=100;
             }

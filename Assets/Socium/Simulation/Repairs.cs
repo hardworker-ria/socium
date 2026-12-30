@@ -144,7 +144,7 @@ namespace Socium
                         d.Rider(9).Support+=2;
                         message="Галина согласилась идти вместе.";
                         break;
-                    case Repair.Kitchen: State.Pies+=5; message="В кладовой 5 новых пирожков."; break;
+                    case Repair.Kitchen: d.Food.Add(5); State.Pies+=5; message="В холодильнике 5 новых пирожков."; break;
                 }
                 p.Satiety=Math.Max(0,p.Satiety-7);
                 p.Energy=Math.Max(0,p.Energy-9);

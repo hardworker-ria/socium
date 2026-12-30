@@ -123,6 +123,7 @@ namespace Socium
                 Put("Cup",20.42f,.789f,11.34f);
                 Put("Cup",20.81f,.789f,11.49f);
             }
+            if(d.Food.Booked) Put("Parcel",20.54f,w.Shop.InHall?.822f:.05f,11.44f);
             Put("StationClock",22.48f,1.858f,11.883f);
             Put("ClockHand",Z(-w.Tick*MathF.PI/1800)*T(22.48f,1.858f,11.774f));
             Put("ClockHand",M.CreateScale(1,.68f,1)*Z(-(w.Tick+28800)*MathF.PI/21600)*T(22.48f,1.858f,11.762f));

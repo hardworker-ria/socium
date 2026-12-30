@@ -195,7 +195,7 @@ namespace Socium
                 }
             }
             if (game.Roof) Put("Roof",11.5f,0,13.5f);
-            if (w.Stock>0 && !picked) Put("Apple",10.5f,.868f,13.31f);
+            if (w.Stock>0 && !picked) Put(w.District?.Food.OnPlate==true?"Pie":"Apple",10.5f,.868f,13.31f);
             Put("Bed",(w.Bed.X+w.Head.X+1)*.5f,.04f,(w.Bed.Z+w.Head.Z+1)*.5f,w.BedDirection*HalfPi);
             Shade(w.Bed.X+.5f,w.Bed.Z+.5f,.87f);
             Shade(w.Head.X+.5f,w.Head.Z+.5f,.87f);
@@ -364,7 +364,7 @@ namespace Socium
                 if(i==1 && sawing) Put("Saw",X(1.02f+.13f*action)*T(0,-.098f,.023f)*hand);
                 if(i==1 && building && !use) Put("Plank",X(-.42f)*T(.06f,-.05f,.04f)*hand);
                 if(i==1 && eating && a.Elapsed>=18)
-                    Put("Apple",M.CreateScale(.84f-.38f*lift)*T(-.061f,-.096f,.01f)*hand);
+                    Put(d?.Food.OnPlate==true?"Pie":"Apple",M.CreateScale(.84f-.38f*lift)*T(-.061f,-.096f,.01f)*hand);
             }
         }
     }

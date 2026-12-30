@@ -11,6 +11,13 @@ namespace Socium
             if(w.Shop==null || !w.Inside(d.HeaterAt) || w.Pies<0 || w.Spares<0 || (uint)d.Chapter>=RouteStories.Scenes.Length ||
                 d.Answer < -1 || d.Answer>1 || !Enum.IsDefined(typeof(Service),d.Service) ||
                 d.Start<0 || d.Start>w.Tick || d.Elapsed(w.Tick)>=86400 || d.Neighbours.Count!=7) return false;
+            var food=d.Food;
+            if(food==null || double.IsNaN(food.Temperature) || Math.Abs(food.Temperature)>100 ||
+                food.Lots.Count>12 || w.Pies>12 || food.Lots.Count!=0 && food.Quantity!=w.Pies ||
+                food.Booked && (w.Pies<Pantry.Delivery || d.Service!=Service.Running || d.Dividend) ||
+                food.OnPlate && w.Stock==0) return false;
+            foreach(var lot in food.Lots)
+                if(lot.Count<1 || lot.Count>12 || double.IsNaN(lot.Exposure) || lot.Exposure<0 || lot.Exposure>=Pantry.Limit) return false;
             var ids=new System.Collections.Generic.HashSet<int>();
             var seats=new System.Collections.Generic.HashSet<int>();
             foreach(var r in d.Neighbours)
@@ -142,7 +149,7 @@ namespace Socium
         {
             var d=State.District;
             var t=State.Tick-d.Start;
-            if(State.Tick%10==0) Climate.Step(10);
+            if(State.Tick%10==0) { Climate.Step(10); Cooling(); }
             if(t>=86400) { NextDay(d); return; }
             if(d.Settled)
             {
@@ -151,12 +158,7 @@ namespace Socium
                 {
                     d.Dividend=true;
                     d.Outage=false;
-                    if(d.Service==Service.Running)
-                    {
-                        Income("route/"+d.Start,140,"Утренний рейс");
-                        State.Planks+=4;
-                        Bulletin("Утренним автобусом привезли 4 доски и оплату 140 руб.");
-                    }
+                    if(d.Service==Service.Running) Morning(d);
                     else Bulletin("Утром автобус не свернул к посёлку. Следующий осмотр вечером.");
                 }
                 return;
@@ -235,7 +237,8 @@ namespace Socium
             d.Revision++;
             d.Seats=d.Lots=d.WoodLoads=d.Printed=d.Tea=0;
             d.StartSold=State.Shop.Sold;
-            d.Reputation=d.Service==Service.Running?1:0;
+            d.Reputation=(d.Service==Service.Running?1:0)+(d.Food.Paid?1:0);
+            d.Food.Paid=false;
             d.LineFixed=false;
             d.Battery=d.Kiosk=d.Outage=d.Ad=d.Cab=d.Escorted=d.Dividend=false;
             d.Service=Service.Undecided;

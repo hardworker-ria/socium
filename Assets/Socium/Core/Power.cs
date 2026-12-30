@@ -1,12 +1,12 @@
 namespace Socium
 {
-    // One substation, one shared emergency feeder and two branches. The portable
+    // One substation, one shared emergency feeder and three branches. The portable
     // lantern has a separate battery. Draws are rated electrical input, in W.
     public readonly struct Power
     {
-        public const int LampWatts=320, HeatWatts=2600;
+        public const int LampWatts=320, HeatWatts=2600, FridgeWatts=160;
         public readonly int Supply, Used;
-        public readonly bool Street, Radiator, Reserve;
+        public readonly bool Street, Radiator, Reserve, Fridge;
         public Power(District d)
         {
             Reserve=d.Outage && !d.LineFixed;
@@ -26,8 +26,12 @@ namespace Socium
             else
             {
                 Street=d.Battery || d.Light && Draw(LampWatts);
+                Fridge=Draw(FridgeWatts);
                 Radiator=Draw(HeatWatts);
+                Used=Supply-left;
+                return;
             }
+            Fridge=Draw(FridgeWatts);
             Used=Supply-left;
         }
     }

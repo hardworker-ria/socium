@@ -216,6 +216,7 @@ internal static class Program
         Test("Уговорить кондуктора, пережить аварию",RouteChecks.Interact);
         Test("Мороз, щиток, тёплая одежда, ремонт сети и сон",Winter.Sleep);
         Test("Энергия при разделении и слиянии, открытая дверь, монтаж радиатора",Winter.Divide);
+        Test("Холодильник, резерв на продажу, порча и ремонт до срока",Winter.Food);
         Test("Диск, питание и проверка целостности данных тепла",Winter.Persistence);
         Console.WriteLine($"Прошло {passed} проверок");
     }

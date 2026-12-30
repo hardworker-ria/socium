@@ -94,7 +94,16 @@ namespace Socium
                     !d.Board?"Верните знак. Детали ищите в запасах.":!d.Heater?"Сложите печь. Пассажиры идут с 17:38.":
                     !d.Fire(w.Tick)?"Дров хватит на 50 игровых минут.":!d.Lit?"Проверьте фонарь и электросеть.":
                     d.Kiosk?$"Киоску нужно два стола. Сдано {w.Shop.Sold-d.StartSold}.":"Ниже 12 °C пассажиры мёрзнут.";
-                ui.Label(tip,26,y+93,12,Sea,true);
+                if(d.Service==Service.Running && !d.Dividend)
+                {
+                    if(Button(d.Food.Booked?"Снять резерв   /   4 пирожка":"В больницу  ·  4 пирожка к 08:00 за 115 р.",23,y+83,298,29,d.Food.Booked,12))
+                    {
+                        townTab=1;
+                        if(!d.Food.Booked && w.Pies<4) Tell("Испеките пирожки, затем подтвердите заказ до 08:00.");
+                        else Send(Order.Pack,index:d.Food.Booked?0:1);
+                    }
+                }
+                else ui.Label(tip,26,y+93,12,Sea,true);
             }
             y=next;
             for(int i=0;i<Tabs.Length;i++) if(Button(Tabs[i],13+64*i,y,62,32,i==townTab,12)) townTab=i;
@@ -138,7 +147,7 @@ namespace Socium
             ui.Label(circuit.Radiator?"Батарея греет":"Нет обогрева",202,y+35,13,circuit.Radiator?Sea:Orange,true);
             if(Button("Сначала фонарь",23,y+60,146,29,!d.HomeFirst,12)) Send(Order.PowerPriority,index:0);
             if(Button("Сначала дом",174,y+60,146,29,d.HomeFirst,12)) Send(Order.PowerPriority,index:1);
-            ui.Label("Фонарь 320 Вт   /   Обогрев 2600 Вт",26,y+96,12,Muted);
+            ui.Label("Свет 320  /  Тепло 2600  /  Холод 160 Вт",26,y+96,12,circuit.Fridge?Muted:Orange);
             void RepairHome(Repair job,float top,string price,bool ready)
             {
                 var spec=Tasks.Get(job);
@@ -180,6 +189,7 @@ namespace Socium
             Edge(District.Substation,feeder,power.Supply>0);
             Edge(feeder,District.Lamp,power.Street && !d.Battery);
             Edge(feeder,d.HeaterAt,power.Radiator);
+            Edge(feeder,Pantry.Site,power.Fridge);
         }
         void JobList(float y)
         {
@@ -217,7 +227,12 @@ namespace Socium
             {
                 if(Button("Заказать деталь   /   75 руб.",22,y+228,300,27,false,13)) Send(Order.Restock);
             }
-            else ui.Label($"Пироги    {w.Pies}       /       Доверие    {d.Reputation:+#;-#;0}",29,y+233,13,Muted,true);
+            else
+            {
+                var f=d.Food;
+                ui.Label($"Пирожки  {w.Pies-f.Reserve}    Отложено  {f.Reserve}    "+(w.Pies>0?$"Свежесть  {f.Freshness}%":""),25,y+225,12,Ink,true);
+                ui.Label($"Холодильник   {f.Temperature:0.0} °C    "+(d.Circuit.Fridge?"Включён":"Без питания"),25,y+242,12,d.Circuit.Fridge?Sea:Orange);
+            }
         }
 
         void PassengerPanel(float y)

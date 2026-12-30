@@ -147,6 +147,7 @@ namespace Socium
             if (speed == 0 && Timer.Speed != 0) resume = Timer.Speed;
             if (speed == 0 || speed == 1 || speed == 2 || speed == 4) Timer.Speed = speed;
         }
+        Order Meal => State.Stock>0?Order.Eat:State.District!=null && State.Pies>State.District.Food.Reserve?Order.ServePie:Order.Buy;
         public void Send(Order kind, bool append = false, int index = 0)
         {
             bool answer=kind==Order.Accept || kind==Order.Decline || kind==Order.PaidHelp || kind==Order.Postpone;
@@ -159,6 +160,7 @@ namespace Socium
                     kind == Order.Sleep || kind == Order.MoveBed ? State.BedVersion : State.AppleVersion };
             if(kind==Order.Assign || kind==Order.Contract || kind==Order.Furnish || kind==Order.Resell)
                 c.Version=Menu==kind?menuVersion:State.Shop.Revision;
+            if((kind==Order.Pack || kind==Order.ServePie) && State.District!=null) c.Version=State.District.Food.Revision;
             if(kind==Order.PowerPriority && State.District!=null) c.Version=State.District.ElectricalVersion;
             if(kind==Order.Answer && State.District!=null) c.Version=(int)State.District.Revision;
             if(kind==Order.MoveBed) c.Index=BedRotation;
@@ -385,7 +387,7 @@ namespace Socium
             bool wantsBench() => State.Shop!=null && (Hit(9.5f,.95f,15.5f,.67f) || Hover==Workshop.Bench);
             if(State.Shop!=null && (Hover==new Cell(7,7) || Hit(7.5f,1.66f,7.5f,1.14f))) Menu=Order.PickFruit;
             else if(State.Shop!=null && (Hover==new Cell(12,7) || Hit(12.5f,.25f,7.5f,.46f))) Menu=Order.Timber;
-            else if (!Roof && (Hit(10.5f,.951f,13.31f,.687f) || Hover==Rules.Table)) Menu=State.Stock>0?Order.Eat:Order.Buy;
+            else if (!Roof && (Hit(10.5f,.951f,13.31f,.687f) || Hover==Rules.Table)) Menu=Meal;
             else if ((!Roof || !house) && (Hit(b.X+.5f,.52f,b.Z+.5f,.68f) || Hit(State.Head.X+.5f,.56f,State.Head.Z+.5f,.7f))) Menu=Order.Sleep;
             else if (input.Right && State.Inside(Hover)) Menu=Order.Walk;
             menuVersion=Menu==Order.Sleep?State.BedVersion:State.AppleVersion;

@@ -18,7 +18,12 @@ namespace Socium
         {
             State = state;
             Grid = new Map(state);
-            if(state.District!=null) Climate=new Climate(state,Grid);
+            if(state.District!=null)
+            {
+                Climate=new Climate(state,Grid);
+                // Upgrade saves made before food batches were tracked.
+                if(state.Pies>0 && state.District.Food.Lots.Count==0) state.District.Food.Add(state.Pies);
+            }
             foreach (var p in state.People) routes.Add(p.Id,new List<Cell>());
             foreach (var result in state.Processed) receipts.Add(result.Id, result);
         }
@@ -123,6 +128,8 @@ namespace Socium
             {
                 case Order.TownWork: return StartRepair(p,c);
                 case Order.Answer: return Respond(p,c);
+                case Order.ServePie: return ServePie(p,c);
+                case Order.Pack: return Pack(p,c);
                 case Order.PowerPriority: return Priority(p,c);
                 case Order.Restock: return Restock(p,c);
                 case Order.PickFruit: return Harvest(p,false);
@@ -330,13 +337,8 @@ namespace Socium
             p.DecideAt = State.Tick + 80;
             bool hungry = p.Satiety <= 30, sleepy = p.Energy <= 25;
             if (!hungry && !sleepy) { FreeTime(p); return; }
-            if(State.Pies>0 && hungry && State.Stock==0)
-            {
-                State.Pies--;
-                State.Stock=1;
-                State.AppleVersion++;
-                Record(p,"Беру пирожок из кладовой.");
-            }
+            if(State.District!=null && State.Pies>State.District.Food.Reserve && hungry && State.Stock==0)
+                PlatePie(p);
             if(State.Shop!=null && hungry && State.Stock==0 && (!sleepy || p.Satiety<=p.Energy))
             {
                 string err=Harvest(p,true);
@@ -433,7 +435,9 @@ namespace Socium
                 State.Stock--;
                 State.AppleVersion++;
                 p.Satiety += gain;
-                Record(p,$"Яблоко со стола. Сытость +{gain} · {a.Why}",a.Cause,gain);
+                bool pie=State.District?.Food.OnPlate==true;
+                if(pie) { State.District.Food.OnPlate=false; State.District.LastChange=State.Tick; }
+                Record(p,(pie?"Пирожок":"Яблоко")+$" со стола. Сытость +{gain} · {a.Why}",a.Cause,gain);
             }
             else if (a.Kind == Order.Sleep)
             {

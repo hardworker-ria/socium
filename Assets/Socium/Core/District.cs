@@ -65,6 +65,7 @@ namespace Socium
         public bool HomeFirst, Insulated, Mounted;
         public Cell HeaterAt=new Cell(8,14);
         public int ElectricalVersion;
+        public Pantry Food=new Pantry();
         public Power Circuit => new Power(this);
         public int WoodLoads;
         public long Start=First, FireUntil, Revision, LastChange, LastHeat;

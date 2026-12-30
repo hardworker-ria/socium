@@ -186,8 +186,8 @@ namespace Socium
                 var m=menuAt/ui.Scale;
                 float x=Math.Clamp(m.X,18,width-258), y=Math.Clamp(m.Y,85,height-193);
                 Panel(x,y,236,96);
-                ui.Label(Menu==Order.Eat?"Яблоко на столе":Menu==Order.Buy?"Тарелка пуста":Menu==Order.Sleep?"Кровать":Menu==Order.PickFruit?"Яблоня":Menu==Order.Timber?"Склад":Menu==Order.Assign || Menu==Order.Contract?"Верстак":p.Name,x+16,y+11,16,Ink,true);
-                string action=Menu==Order.Buy?"Яблоко · "+(p.FoodPrice/100)+" руб.":Menu==Order.Contract?"Взять заказ":Menu==Order.Assign?"Назначить на этап":Menu==Order.Timber?"6 досок · 96 руб.":Rules.Label(Menu);
+                ui.Label(Menu==Order.ServePie?"Холодильник":Menu==Order.Eat?(w.District?.Food.OnPlate==true?"Пирожок на столе":"Яблоко на столе"):Menu==Order.Buy?"Тарелка пуста":Menu==Order.Sleep?"Кровать":Menu==Order.PickFruit?"Яблоня":Menu==Order.Timber?"Склад":Menu==Order.Assign || Menu==Order.Contract?"Верстак":p.Name,x+16,y+11,16,Ink,true);
+                string action=Menu==Order.ServePie || Menu==Order.Eat && w.District?.Food.OnPlate==true?"Съесть пирожок":Menu==Order.Buy?"Яблоко · "+(p.FoodPrice/100)+" руб.":Menu==Order.Contract?"Взять заказ":Menu==Order.Assign?"Назначить на этап":Menu==Order.Timber?"6 досок · 96 руб.":Rules.Label(Menu);
                 if(Button(action,x+11,y+44,214,40,true)) Send(Menu,keys.Shift);
             }
             if(messageTime>0 || Timer.Debt>=2)
@@ -263,8 +263,8 @@ namespace Socium
             if (a.Kind==Order.Haul) return "За доской";
             if(a.Covering) return a.Phase==Phase.Using?"Кроет крышу":"Несёт настил";
             if (a.Kind==Order.Work) return a.Phase==Phase.Using?"Строит стену":"Несёт доску";
-            if (a.Phase==Phase.Walking) return a.Kind==Order.Eat?"Идёт за яблоком":a.Kind==Order.Sleep?"Идёт спать":a.Kind==Order.Help?"Идёт к соседу":"В пути";
-            return a.Kind==Order.Sleep?"Спит":a.Kind==Order.Help?"Чинит крышу":a.Kind==Order.Eat?"Ест яблоко":"На месте";
+            if (a.Phase==Phase.Walking) return a.Kind==Order.Eat?State.District?.Food.OnPlate==true?"За пирожком":"Идёт за яблоком":a.Kind==Order.Sleep?"Идёт спать":a.Kind==Order.Help?"Идёт к соседу":"В пути";
+            return a.Kind==Order.Sleep?"Спит":a.Kind==Order.Help?"Чинит крышу":a.Kind==Order.Eat?State.District?.Food.OnPlate==true?"Ест пирожок":"Ест яблоко":"На месте";
         }
         void LogPanel()
         {

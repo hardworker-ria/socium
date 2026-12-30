@@ -71,7 +71,7 @@ internal static class Winter
         Act(cold,C(4,Order.TownWork,(int)Repair.GridRepair));
         Through(cold,36300);
         var circuit=cold.State.District.Circuit;
-        Check(circuit.Radiator && circuit.Street && circuit.Used==2920 && cold.State.Spares==0,"Восстановление сети "+cold.State.Find(4).Thought);
+        Check(circuit.Radiator && circuit.Street && circuit.Used==3080 && cold.State.Spares==0,"Восстановление сети "+cold.State.Find(4).Thought);
     }
     public static void Divide()
     {
@@ -109,6 +109,54 @@ internal static class Winter
         Act(heater,C(1,Order.TownWork,(int)Repair.Radiator));
         Through(heater,600);
         Check(heater.State.District.HeaterAt==heater.State.Bed,"Монтаж радиатора");
+    }
+    public static void Food()
+    {
+        var s=Terminus.Create();
+        s.Tick=District.First+13700;
+        foreach(var p in s.People) if(p.Owner==1) p.Autonomous=false;
+        var d=s.District;
+        d.Service=Service.Running;
+        d.Outage=d.Backup=d.Light=d.Board=d.Insulated=true;
+        var w=new World(s);
+        Act(w,C(1,Order.TownWork,(int)Repair.Kitchen));
+        Through(w,15000);
+        Check(s.Pies==5 && s.Balance==22000 && d.Circuit.Fridge,"Выпечка");
+        int rev=d.Food.Revision;
+        Act(w,C(1,Order.Pack,1,rev));
+        w.Submit(C(2,Order.Pack,1,rev),2);
+        w.Step();
+        Check(!s.Processed.Last().Accepted && d.Food.Reserve==4,"Конкурирующие заказы");
+        var meal=Copy(w);
+        Act(meal,C(1,Order.Eat));
+        Through(meal,15450);
+        Act(meal,new Command { Actor=1,Kind=Order.Walk,At=new Cell(11,14) });
+        Act(meal,C(2,Order.ServePie,0,meal.State.District.Food.Revision));
+        Through(meal,16000);
+        Check(meal.State.Pies==4 && !meal.State.District.Food.OnPlate && meal.State.Stock==0,"Пирожок не съеден "+meal.State.Find(2).Thought);
+        meal.Submit(C(2,Order.ServePie,0,meal.State.District.Food.Revision));
+        meal.Step();
+        Check(!meal.State.Processed.Last().Accepted && meal.State.Pies==4,"Съеден чужой заказ");
+        var warm=Copy(w);
+        Act(warm,C(1,Order.PowerPriority,1));
+        Through(warm,17800);
+        double exposure=warm.State.District.Food.Lots[0].Exposure;
+        var repair=Copy(warm);
+        Check(exposure>0 && repair.State.District.Food.Lots[0].Exposure==exposure,"Сброс истории при загрузке");
+        Act(repair,C(1,Order.Restock));
+        Act(repair,C(1,Order.TownWork,(int)Repair.GridRepair));
+        Through(w,57610);
+        Through(warm,57610);
+        Through(repair,57610);
+        Check(d.Food.Delivered==1 && s.Pies==1 && s.Balance==47500 && d.Food.Paid,"Утренний заказ");
+        Check(warm.State.Pies==0 && warm.State.District.Food.Spoiled==5 && !warm.State.District.Food.Booked &&
+            warm.State.Balance==36000,"Нет порчи при потере питания");
+        Check(repair.State.District.Food.Paid && repair.State.Pies==1 && repair.State.Balance==40000,
+            "Ремонт до срока не помог "+repair.State.District.Food.Spoiled+" "+repair.State.Find(1).Thought);
+        var again=Copy(w);
+        Through(again,86500);
+        Check(again.State.District.Reputation==2 && !again.State.District.Food.Paid &&
+            again.State.Ledger.Count(x=>x.Description=="Завтрак для больницы")==1,"Следующий вечер или двойная оплата");
     }
     public static void Persistence()
     {
