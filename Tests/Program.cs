@@ -207,6 +207,8 @@ internal static class Program
         Test("120 заказов, 40 стартовых составов",Shift.Orders);
         Test("Разъезд в коридоре с одним карманом",Shift.Corridor);
         Test("Обида за шум, отказ и извинение",Shift.Grudge);
+        Test("История шума, сна и обиды после загрузки",GameplayQa.NoiseCause);
+        Test("Переход по причине в журнале на трёх размерах окна",GameplayQa.JournalLink);
         Test("Платный ремонт, перенос и срыв обещания",Shift.Neighbor);
         Test("Кровать в четырёх направлениях, подход, сохранение, сеть и ввод",Shift.Rotate);
         Test("Мастерская на слух, перерыв и тишина",Shift.ToolsAudio);

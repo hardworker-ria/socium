@@ -89,7 +89,7 @@ namespace Socium
         public Repair Repair;
         public int Stage;
         public bool Apology;
-        public long FirstNoise;
+        public long FirstNoise, NoiseCause;
         public string Operation;
         public bool Contains(Edge e) => !Covering && (Site.Equals(e) || Remaining?.Contains(e)==true);
         public bool Project => Kind==Order.Haul || Kind==Order.Work;

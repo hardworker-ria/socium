@@ -100,7 +100,8 @@ namespace Socium
                     {
                         a.FirstNoise=State.Tick;
                         a.Source=State.Shop.Worker;
-                        Record(p,"Не могу уснуть. Слышу пилу из мастерской.",State.Shop.Cause);
+                        long sourceCause=State.Find(a.Source)?.Doing?.Cause ?? 0;
+                        a.NoiseCause=Record(p,"Не могу уснуть. Слышу пилу из мастерской.",sourceCause!=0?sourceCause:State.Shop.Cause);
                     }
                 }
             }
@@ -451,16 +452,17 @@ namespace Socium
                 p.LastNoise=a.FirstNoise;
                 p.LastLoss=noise;
                 p.LastGain=gain;
+                long cause=a.NoiseCause!=0?a.NoiseCause:a.Cause;
                 if(noise>=12 && a.Source!=0)
                 {
                     var bond=Relationship(p,a.Source);
                     bond.Value=Math.Max(0,bond.Value-noise/2);
                     bond.GrudgeUntil=State.Tick+7200;
-                    bond.Cause=Record(p,$"{State.Find(a.Source).FirstName} мешает спать. Доверие −{noise/2}. Не хочу общаться.",a.Cause,-noise/2);
+                    bond.Cause=Record(p,$"{State.Find(a.Source).FirstName} мешает спать. Доверие −{noise/2}. Не хочу общаться.",cause,-noise/2);
                 }
                 string detail=noise>0?$"Пила с {Rules.Time(a.FirstNoise)}, потеря {noise} сил. ":"";
                 if(cold>0) detail+=$"Холод −{cold}. ";
-                Record(p,$"{(draft==0?"Сон в доме":"Сквозняк, комната открыта")}. Силы +{gain}. "+detail,a.Cause,gain);
+                Record(p,$"{(draft==0?"Сон в доме":"Сквозняк, комната открыта")}. Силы +{gain}. "+detail,cause,gain);
             }
             else if (a.Kind == Order.Help) ResolveRoof(p,true);
             else Record(p,"На месте. " + a.Why,a.Cause);

@@ -62,6 +62,7 @@ namespace Socium
         Orbit previous;
         bool people = true, journal, network, files, wardrobe, instant = true, backup;
         int history;
+        long historyCause;
         Cell menuCell;
         int menuVersion, partner;
         Repair pickedRepair;
@@ -130,6 +131,7 @@ namespace Socium
             acoustics=false;
             until=0;
             history = 0;
+            historyCause=0;
             Follow = false;
         }
         void OnResult(Result r)
@@ -185,6 +187,8 @@ namespace Socium
             try
             {
                 client = new Client();
+                history=0;
+                historyCause=0;
                 client.Replied += OnResult;
                 Tell("Подключаемся к двору…");
             }
@@ -196,6 +200,8 @@ namespace Socium
             host?.Dispose();
             host = null;
             client = null;
+            history=0;
+            historyCause=0;
         }
         string Slot(int n) => Path.Combine(directory,(n<3?"yard-":"auto-")+(n%3+1)+".sav");
         public bool Save(int n = -1)
@@ -289,7 +295,7 @@ namespace Socium
             if (input.Load) Load();
             if(input.ToggleRoof && Tool==Order.MoveBed) BedRotation=(BedRotation+1)&3;
             else if(input.ToggleRoof) Roof=!Roof;
-            if (input.Journal) { journal=!journal; history=0; }
+            if (input.Journal) { journal=!journal; history=0; historyCause=0; }
             if (input.Build) SetTool(Tool==Order.Build ? Order.None : Order.Build);
             if (input.Follow) Track();
             if (input.Escape)
