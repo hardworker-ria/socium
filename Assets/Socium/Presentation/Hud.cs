@@ -135,7 +135,7 @@ namespace Socium
             float bar=width*.5f-387,by=bottom+9;
             if(Button("Строить",bar,by,102,40,Tool!=Order.None)) SetTool(Tool==Order.None ? Order.Build : Order.None);
             if(Button(Roof?"Снять крышу":"Крыша",bar+107,by,116,40,Roof)) Roof=!Roof;
-            if(Button("Журнал",bar+228,by,96,40,journal)) { journal=!journal; history=0; }
+            if(Button("Журнал",bar+228,by,96,40,journal)) { journal=!journal; history=0; historyCause=0; }
             if(Button("Сохранения",bar+329,by,122,40,files)) { files=!files; network=false; }
             if(Button("Кооператив",bar+456,by,122,40,network)) { network=!network; files=false; }
             if(Button("Домой",bar+583,by,90,40)) { Follow=false; Camera=w.District==null?new Orbit():Street(); }
@@ -273,6 +273,13 @@ namespace Socium
             ui.Label("Журнал двора",x+22,y+17,22,Ink,true);
             if(Button("×",x+422,y+14,43,35)) journal=false;
             var events=State.Journal;
+            if(historyCause!=0)
+            {
+                int focus=events.FindIndex(e=>e.Id==historyCause);
+                if(focus>=0) history=events.Count-1-focus;
+                else { historyCause=0; history=0; }
+            }
+            history=Math.Clamp(history,0,Math.Max(0,events.Count-1));
             if(events.Count==0) ui.Label("Здесь появятся первые решения жителей.",x+23,y+83,15,Muted);
             for (int j=0;j<5;j++)
             {
@@ -280,12 +287,33 @@ namespace Socium
                 if(i<0) break;
                 var e=events[i];
                 float row=y+63+j*68;
+                if(e.Id==historyCause)
+                {
+                    ui.Rect(x+19,row+1,444,67,0x39464aff);
+                    ui.Rect(x+19,row+1,3,67,Gold);
+                }
                 ui.Rect(x+22,row,438,1,0x495053ff);
                 ui.Label(Rules.Time(e.Tick)+"   "+(State.Find(e.Actor)?.Name??"Двор"),x+22,row+6,13,Muted,true);
-                ui.Wrap(e.Text,x+22,row+25,431,14,Ink);
+                if(e.Cause!=0)
+                {
+                    int cause=events.FindIndex(f=>f.Id==e.Cause && f.Id<e.Id);
+                    if(cause>=0)
+                    {
+                        if(Button("Причина",x+342,row+3,118,22,false,12))
+                        {
+                            historyCause=e.Cause;
+                            history=events.Count-1-cause;
+                            return;
+                        }
+                    }
+                    else ui.Label("Нет в журнале",x+401,row+7,11,Muted,false,true);
+                }
+                ui.Wrap(e.Text,x+22,row+27,431,14,Ink);
             }
-            if(Button("Раньше",x+20,y+414,112,36) && history+5<events.Count) history+=5;
-            if(Button("Позже",x+142,y+414,112,36)) history=Math.Max(0,history-5);
+            if(Button("Раньше",x+20,y+414,112,36) && history+5<events.Count)
+            { historyCause=0; history+=5; }
+            if(Button("Позже",x+142,y+414,112,36))
+            { historyCause=0; history=Math.Max(0,history-5); }
         }
         void SessionPanel()
         {
