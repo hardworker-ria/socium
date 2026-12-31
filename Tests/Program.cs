@@ -182,6 +182,7 @@ internal static class Program
             Check(w.Reserved(Order.Eat) == null && w.State.People.Count == 2 && w.State.Stock == 0);
         });
         Test("Хост и два отдельных процесса, повтор, версия и переподключение",Network);
+        Test("Гость отменяет доставку в зал, повтор, отклонение старой и будущей версий",CoopWorkshop.CancelDelivery);
         Test("Геометрия, две фигуры и 48 сочетаний внешности",Controls.Art);
         Test("Полный ввод в 1366×768",()=>Controls.Input(1366,768));
         Test("Полный ввод в 1920×1080",()=>Controls.Input(1920,1080));
