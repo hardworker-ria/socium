@@ -13,13 +13,14 @@ if [ "${1:-}" = "--graphics" ]; then
     (cd Artifacts/route && "$exe" --capture --route --size 1920 1080 >run.log 2>&1)
     grep "ROUTE OK" Artifacts/route/run.log
     (cd Artifacts && "$exe" --bench --route --size 1366 768 >route-bench.log 2>&1)
+    (cd Artifacts && "$exe" --bench --route --eco --size 1366 768 >route-economy.log 2>&1)
     (cd Artifacts/shift && "$exe" --capture --shift --size 1920 1080 >run.log 2>&1)
     (cd Artifacts/full && "$exe" --capture --all --size 1920 1080 >run.log 2>&1)
     (cd Artifacts/wide && "$exe" --capture --size 2560 1080 >run.log 2>&1)
     (cd Artifacts && "$exe" --bench --size 1366 768 >optimized.log 2>&1)
     (cd Artifacts && "$exe" --bench --eco --size 1366 768 >economy.log 2>&1)
-    grep BENCH Artifacts/route-bench.log Artifacts/optimized.log Artifacts/economy.log
-    for p in route/yard route/repair route/stove route/rain route/wait route/bus route/aboard route/winter route/morning loopback/route-host loopback/route-guest shift/yard shift/work shift/haul shift/deliver shift/paid shift/partition shift/night loopback/foreman loopback/guest full/yard full/portrait0 full/portrait1 full/portrait2 full/portrait3 full/roster full/house full/meal full/story full/result wide/yard loopback/host loopback/client; do
+    grep BENCH Artifacts/route-economy.log Artifacts/route-bench.log Artifacts/optimized.log Artifacts/economy.log
+    for p in route/yard route/repair route/stove route/rain route/wait route/bus route/station route/aboard route/winter route/morning loopback/route-host loopback/route-guest shift/yard shift/work shift/haul shift/deliver shift/paid shift/partition shift/night loopback/foreman loopback/guest full/yard full/portrait0 full/portrait1 full/portrait2 full/portrait3 full/roster full/house full/meal full/story full/result wide/yard loopback/host loopback/client; do
         test -s "Artifacts/$p.png"
     done
     if grep -E 'ERROR:|WARNING: SHADER:' Artifacts/route/run.log Artifacts/full/run.log Artifacts/shift/run.log Artifacts/wide/run.log Artifacts/optimized.log; then exit 1; fi

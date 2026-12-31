@@ -84,7 +84,7 @@ namespace Socium
             for(int i=0;i<=9;i++) if(Down((KeyCode)((int)KeyCode.Alpha0+i))) digit=i;
             last=m;
             return new InputFrame {
-                Digit=digit,Backspace=Down(KeyCode.Backspace),
+                Digit=digit,Hide=Down(KeyCode.Tab),Backspace=Down(KeyCode.Backspace),
                 Size=new V2(Screen.width,Screen.height),Mouse=new V2(m.x,m.y),
                 Pan=Input.GetMouseButton(2)?new V2(delta.x,delta.y):default,Wheel=Input.mouseScrollDelta.y,
                 Left=Input.GetMouseButtonDown(0), Right=Input.GetMouseButtonDown(1),

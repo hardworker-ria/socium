@@ -16,7 +16,7 @@ namespace Socium
         float door;
         class Pose
         {
-            public float Angle = MathF.PI, X, Z, Cycle, Walking, Lying, Emotion;
+            public float Angle = MathF.PI, X, Z, Cycle, Walking, Lying, Emotion, Seated, AtRest;
             public bool Fresh = true;
         }
 
@@ -232,7 +232,7 @@ namespace Socium
                 Put(game.PreviewError==null?"Target":"Deny",side.X+.5f,.09f,side.Z+.5f);
             }
             var active = game.Selected?.Doing;
-            if (active!=null && active.Phase!=Phase.Using) Put("Target",active.Target.X+.5f,.091f,active.Target.Z+.5f);
+            if (!game.Hidden && active!=null && active.Phase!=Phase.Using) Put("Target",active.Target.X+.5f,.091f,active.Target.Z+.5f);
         }
 
         static float Blend(float a,float b,float t) => a+(b-a)*t;
@@ -269,8 +269,15 @@ namespace Socium
             bool townWork=a?.Kind==Order.TownWork;
             bool carrying=townWork && a.Stage==1 && !use && (Tasks.Get(a.Repair).Boards>0 || Tasks.Get(a.Repair).Parts>0);
             bool sitting=use && a.Kind==Order.Break && a.Target==Rules.Seat;
-            float sit=passenger?1:sitting ? Ease(a.Elapsed/17f)*Ease((a.Duration-a.Elapsed)/18f):0;
+            v.Seated=Blend(v.Seated,passenger?1:0,Math.Min(1,dt*6*speed));
+            float sit=sitting ? Ease(a.Elapsed/17f)*Ease((a.Duration-a.Elapsed)/18f):v.Seated;
             bool talking=use && a.Kind==Order.Talk;
+            bool announcing=d!=null && !d.Settled && d.Answer<0 && RouteStories.Scenes[d.Chapter].Speaker==p.Id;
+            bool waiting=d!=null && !passenger && (a==null || a.Phase==Phase.Waiting) && p.Stride==0;
+            v.AtRest=Blend(v.AtRest,waiting?1:0,dt==0 && waiting && t==0?1:Math.Min(1,dt*6*speed));
+            float rest=v.AtRest;
+            float glance=rest*Ease((MathF.Cos(.63f*t+.86f*p.Id)-.42f)*2.1f);
+            float weight=rest*MathF.Sin(.86f*t+p.Id*1.72f);
             bool working=use && (a.Kind==Order.Work || townWork && a.Stage==1 && a.Repair!=Repair.Tea && a.Repair!=Repair.Kitchen && a.Repair!=Repair.Escort);
             bool sawing=production && use && game.State.Shop.Step==JobStep.Saw &&
                 (!game.State.Shop.Quiet || !game.State.People.Exists(q=>q.Doing?.Kind==Order.Sleep));
@@ -282,15 +289,17 @@ namespace Socium
             float attention=passenger?.33f*MathF.Sin(t*.83f+p.Id):talking?.04f*speech:.12f*MathF.Sin(t*.73f+p.Id)*MathF.Sin(t*.96f+.2f);
             float lean=working?.24f+.10f*action:sawing?.39f+.1f*action:lifting?.54f*MathF.Sin(a.Elapsed*MathF.PI/a.Duration):.078f*v.Walking+.10f*tired;
             if(passenger) lean=.19f+.096f*speech;
+            lean+=rest*.046f*tired+.053f*glance;
+            attention+=.37f*glance*(p.Id%2==0?1:-1);
             float breathe=(cold?.014f:.007f)*MathF.Sin(t*(cold?18:2.83f)+p.Id);
             float shift=(1-v.Walking)*(.014f*MathF.Sin(.994f*t+p.Id));
             float bob=-.038f*stride*stride;
-            var anchor = T(shift+.022f*stride,bob-.264f*sit,(passenger?-.019f:-.926f)*sit)*X(-v.Lying*HalfPi)*Y(Blend(v.Angle,MathF.PI+game.State.BedDirection*HalfPi,v.Lying))*T(x,floor+v.Lying*.788f,z);
+            var anchor = T(shift+.022f*stride,bob-.264f*sit,(sitting?-.926f:-.019f)*sit)*X(-v.Lying*HalfPi)*Y(Blend(v.Angle,MathF.PI+game.State.BedDirection*HalfPi,v.Lying))*T(x,floor+v.Lying*.788f,z);
             var hips=T(0,.841f,0)*anchor;
-            var torso=Z(.037f*stride+shift)*Y(-.1f*stride+(sawing?.13f*action:0))*X(lean+(eating?.13f:0))*T(0,breathe,0)*hips;
+            var torso=Z(.037f*stride+shift+.048f*weight)*Y(-.1f*stride+.114f*weight+(sawing?.13f*action:0))*X(lean+(eating?.13f:0))*T(0,breathe,0)*hips;
             var head=M.CreateScale(.671f,.717f,.68f)*X(.034f+.14f*tired+(sawing?.24f:talking?.11f*speech:.033f*MathF.Sin(t*2)))*Y(attention+.07f*stride)*T(0,.688f,0)*torso;
             Shade(x,z,.49f,.5f);
-            if (game.PersonId==p.Id) Put("Mark",x,.094f,z);
+            if (!game.Hidden && game.PersonId==p.Id) Put("Mark",x,.094f,z);
             Put("Chest"+outfit,M.CreateScale(style==0?1.06f:.96f,1.14f,1)*torso);
             Put("Neck",M.CreateScale(.84f,1.23f,.84f)*T(0,.395f,0)*torso);
             Put("Head"+style,head);
@@ -341,6 +350,15 @@ namespace Socium
                 float swing=.463f*s-.075f-.93f*reach-.27f*lift;
                 float elbow=-.19f-.63f*reach-1.11f*lift-.15f*MathF.Abs(s);
                 float bend=-i*.65f*reach;
+                if(rest>.01f)
+                {
+                    float liftHand=announcing && i==1?.66f+.18f*speech:0;
+                    bool grip=i==1 && (p.Id==5 || p.Id==9 || p.Id==3);
+                    bool shelter=d!=null && d.Rain(game.State.Tick) && !game.ViewMap.Sheltered(p.At);
+                    swing=Blend(swing,-.13f-.08f*i*weight-.74f*liftHand-(shelter?.15f:0),rest);
+                    elbow=Blend(elbow,grip?-1.73f-liftHand*.47f:shelter?-1.52f-.13f*speech:-.29f-.19f*glance-.94f*liftHand,rest);
+                    bend=Blend(bend,-i*(grip?.64f:shelter?.86f:.24f+.18f*liftHand),rest);
+                }
                 if(passenger) { swing=-.43f+.089f*speech; elbow=cold?-1.61f:-.87f; bend=-i*.51f; }
                 if(sitting) { swing=-.53f; elbow=-.72f; }
                 if(use && a.Kind==Order.PickFruit && i>0)

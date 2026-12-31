@@ -1,5 +1,5 @@
 using System;
-using System.IO;
+using System.Collections.Generic;
 using System.Linq;
 using Socium;
 
@@ -27,6 +27,62 @@ internal static class RouteChecks
         Saves.Validate(copy);
         return new World(copy);
     }
+    public static void Navigation()
+    {
+        var world=New();
+        var map=world.Grid;
+        var state=world.State;
+        var rng=new Random(104);
+        var path=new List<Cell>();
+        var moves=new Queue<Cell>();
+        Cell FreePoint()
+        {
+            while(true)
+            {
+                var cell=new Cell(rng.Next(128),rng.Next(128));
+                if(map.Free(cell)) return cell;
+            }
+        }
+        // Compare an indexed A* frontier with an independent breadth-first search,
+        // including occupied destinations and goals on the far side of the district.
+        for(int i=0;i<32;i++)
+        {
+            bool avoid=i%2==0;
+            var start=i==0?new Cell(127,127):FreePoint();
+            var end=i<2?state.Find(1).At:FreePoint();
+            var distance=new int[128,128];
+            distance[start.X,start.Z]=1;
+            moves.Clear();
+            moves.Enqueue(start);
+            while(moves.Count!=0)
+            {
+                var from=moves.Dequeue();
+                if(from==end) break;
+                foreach(var dir in Rules.Directions)
+                {
+                    var to=from.Offset(dir.X,dir.Z);
+                    if(!map.Free(to) || distance[to.X,to.Z]!=0 || avoid && map.Busy(to) ||
+                        map.Closed(Edge.Between(from,to))) continue;
+                    distance[to.X,to.Z]=distance[from.X,from.Z]+1;
+                    moves.Enqueue(to);
+                }
+            }
+            bool found=map.Path(start,end,path,avoid);
+            Check((found?path.Count+1:0)==distance[end.X,end.Z],"Длина пути отличается от обхода в ширину");
+            var snapshot=path.ToArray();
+            map.Path(start,end,path,avoid);
+            Check(path.SequenceEqual(snapshot),"Недетерминированный путь");
+            var at=start;
+            for(int j=path.Count-1;j>=0;j--)
+            {
+                var next=path[j];
+                Check(at.Distance(next)==1 && !map.Closed(Edge.Between(at,next)) && (!avoid || !map.Busy(next)),"Срезан путь");
+                at=next;
+            }
+            Check(!found || at==end,"Не дошёл до цели");
+        }
+    }
+
     public static void Win()
     {
         var w=New();

@@ -8,7 +8,57 @@ namespace Socium
         readonly WorldState w;
         readonly HashSet<Edge> walls = new HashSet<Edge>();
         readonly HashSet<Cell> busy = new HashSet<Cell>();
-        readonly List<Cell> open = new List<Cell>(128);
+        // Indexed min-heap. A shorter route updates the same entry, keeping its
+        // original sequence number for deterministic equal-score searches.
+        struct Visit
+        {
+            public Cell At;
+            public int Score, Sequence;
+            public bool Before(Visit other) => Score<other.Score || Score==other.Score && Sequence<other.Sequence;
+        }
+        readonly List<Visit> frontier=new List<Visit>(128);
+        readonly int[] location;
+        int insertion;
+        void Set(int i,Visit item)
+        {
+            frontier[i]=item;
+            location[Index(item.At)]=i;
+        }
+        void Offer(Cell at,int score,bool fresh)
+        {
+            int i=fresh?frontier.Count:location[Index(at)];
+            var item=new Visit { At=at, Score=score, Sequence=fresh?insertion++:frontier[i].Sequence };
+            if(fresh) frontier.Add(default);
+            while(i>0)
+            {
+                int above=(i-1)/2;
+                if(!item.Before(frontier[above])) break;
+                Set(i,frontier[above]);
+                i=above;
+            }
+            Set(i,item);
+        }
+        Cell Pop()
+        {
+            Cell first=frontier[0].At;
+            int n=frontier.Count-1;
+            var last=frontier[n];
+            frontier.RemoveAt(n);
+            if(n!=0)
+            {
+                int i=0;
+                while(i*2+1<n)
+                {
+                    int child=i*2+1;
+                    if(child+1<n && frontier[child+1].Before(frontier[child])) child++;
+                    if(!frontier[child].Before(last)) break;
+                    Set(i,frontier[child]);
+                    i=child;
+                }
+                Set(i,last);
+            }
+            return first;
+        }
         readonly int[] cost;
         readonly Cell[] parent;
         readonly bool[] fixedCells;
@@ -21,6 +71,7 @@ namespace Socium
             int cells=w.Span*w.Span;
             cost=new int[cells]; seen=new int[cells]; parent=new Cell[cells];
             fixedCells=new bool[cells];
+            location=new int[cells];
             if(w.District!=null)
             {
                 foreach(var at in District.Trees) fixedCells[Index(at)]=true;
@@ -89,21 +140,18 @@ namespace Socium
             reverse.Clear();
             if (!Free(goal) || !Free(start)) return false;
             if (start == goal) return true;
+            // Under this policy an occupied destination cannot be entered. In a
+            // queue, avoid exhausting the whole map just to ask someone to step aside.
+            if (avoidPeople && Busy(goal)) return false;
             generation++;
-            open.Clear();
-            open.Add(start);
+            frontier.Clear();
+            insertion=0;
+            Offer(start,start.Distance(goal),true);
             seen[Index(start)] = generation;
             cost[Index(start)] = 0;
-            while (open.Count != 0)
+            while(frontier.Count!=0)
             {
-                int best = 0, score = int.MaxValue;
-                for (int i = 0; i < open.Count; ++i)
-                {
-                    int f = cost[Index(open[i])] + open[i].Distance(goal);
-                    if (f < score) { best = i; score = f; }
-                }
-                Cell c = open[best];
-                open.RemoveAt(best);
+                Cell c=Pop();
                 if (c == goal)
                 {
                     for (; c != start; c = parent[Index(c)]) reverse.Add(c);
@@ -115,8 +163,12 @@ namespace Socium
                     Cell n = c.Offset(dir.X, dir.Z);
                     if (!Free(n) || Closed(Edge.Between(c,n)) || (avoidPeople && Busy(n))) continue;
                     int j = Index(n);
-                    if (seen[j] != generation) { seen[j] = generation; open.Add(n); }
-                    else if (g >= cost[j]) continue;
+                    bool fresh=seen[j]!=generation;
+                    if(!fresh && g>=cost[j]) continue;
+                    // Consistent Manhattan estimate and unit edges mean a popped
+                    // node never receives a better cost.
+                    Offer(n,g+n.Distance(goal),fresh);
+                    seen[j]=generation;
                     cost[j] = g;
                     parent[j] = c;
                 }

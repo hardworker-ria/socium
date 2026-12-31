@@ -28,6 +28,7 @@ internal static class Program
     static void Main(string[] args)
     {
         if (args.Length != 0 && args[0] == "guest") { Guest(int.Parse(args[1]), int.Parse(args[2])); return; }
+        if (args.Length != 0 && args[0] == "district-bench") { DistrictBench(); return; }
         if (args.Length != 0 && args[0] == "bench") { Bench(); return; }
         Test("Выбор → дверь → яблоко → причина", () =>
         {
@@ -209,6 +210,7 @@ internal static class Program
         Test("Платный ремонт, перенос и срыв обещания",Shift.Neighbor);
         Test("Кровать в четырёх направлениях, подход, сохранение, сеть и ввод",Shift.Rotate);
         Test("Мастерская на слух, перерыв и тишина",Shift.ToolsAudio);
+        Test("Поиск пути на 128 × 128, сравнение с обходом в ширину",RouteChecks.Navigation);
         Test("Рейс, загрузка в пути и накануне проверки, утро",RouteChecks.Win);
         Test("Один стол, установка, использование, разборка и продажа",RouteChecks.Table);
         Test("Холодный зал и пропущенный рейс",RouteChecks.Cold);
@@ -275,6 +277,33 @@ internal static class Program
         }
         Check(late.Ready && late.View.Tick == w.State.Tick && late.View.Stock == w.State.Stock &&
             late.View.Walls.Count == w.State.Walls.Count && late.View.Journal.Count == w.State.Journal.Count && wrong.Error != null);
+    }
+
+    // A continuous populated map. Include the cold snap, expiry, path finding
+    // and log pruning, excluding drawing, encoding and save validation from timings.
+    static void DistrictBench()
+    {
+        var world=new World(Terminus.Create());
+        var state=world.State;
+        var samples=new double[86400];
+        for(int day=0;day<8;day++)
+        {
+            long paths=world.Grid.Searches;
+            long bytes=GC.GetAllocatedBytesForCurrentThread();
+            for(int i=0;i<samples.Length;i++)
+            {
+                long start=Stopwatch.GetTimestamp();
+                world.Step();
+                samples[i]=Stopwatch.GetElapsedTime(start).TotalMilliseconds;
+            }
+            long allocated=GC.GetAllocatedBytesForCurrentThread()-bytes;
+            Saves.Validate(state);
+            Check(state.District.Days==day+1 && state.People.Count==10 && !state.People.Any(p=>p.Away) &&
+                state.Journal.All(f=>f.Tick>=state.Tick-86400) && world.Pending==0,"Накопление состояния за неделю");
+            if(day==0) continue;
+            Array.Sort(samples);
+            Console.WriteLine($"Day {day} p50={samples[43200]:F4}ms p95={samples[82080]:F4}ms p99={samples[85536]:F4}ms max={samples[86399]:F3}ms paths={world.Grid.Searches-paths} journal={state.Journal.Count} receipts={state.Processed.Count} bytes={allocated} save={Wire<WorldState>.Encode(state).Length}");
+        }
     }
 
     static void Bench()

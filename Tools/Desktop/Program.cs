@@ -73,7 +73,7 @@ internal static unsafe partial class Program
             V min = m.Value.Points.Aggregate(V.Min), max = m.Value.Points.Aggregate(V.Max);
             models.Add(m.Key,(Upload(m.Value),(min+max)*.5f,(max-min).Length()*.5f));
         }
-        shadowSize=economy?1024:2048;
+        shadowSize=economy?768:2048;
         depth=LoadRenderTexture(shadowSize,shadowSize);
         var grain=GenImageColor(256,256,Color.White);
         uint seed=717;
@@ -205,10 +205,14 @@ internal static unsafe partial class Program
         int width=GetScreenWidth(),height=GetScreenHeight();
         if(town)
         {
-            if(colorPass.Texture.Width!=width || colorPass.Texture.Height!=height)
+            // The 3D viewport can be smaller than the UI on low-end graphics.
+            int worldHeight=economy?Math.Min(height,540):height;
+            int worldWidth=Math.Max(1,(int)Math.Round(width*(double)worldHeight/Math.Max(1,height)));
+            if(colorPass.Texture.Width!=worldWidth || colorPass.Texture.Height!=worldHeight)
             {
                 if(colorPass.Id!=0) UnloadRenderTexture(colorPass);
-                colorPass=LoadRenderTexture(width,height);
+                colorPass=LoadRenderTexture(worldWidth,worldHeight);
+                if(economy) SetTextureFilter(colorPass.Texture,TextureFilter.Bilinear);
             }
             BeginTextureMode(colorPass);
             ClearBackground(GetColor(0x45473c00));
@@ -223,7 +227,8 @@ internal static unsafe partial class Program
         {
             SetShaderValue(ink,paper,new Vector4(rain,game.AnimationTime,camera.Height,economy?1:0),ShaderUniformDataType.Vec4);
             BeginShaderMode(ink);
-            DrawTextureRec(colorPass.Texture,new Rectangle(0,0,width,-height),Vector2.Zero,Color.White);
+            DrawTexturePro(colorPass.Texture,new Rectangle(0,0,colorPass.Texture.Width,-colorPass.Texture.Height),
+                new Rectangle(0,0,width,height),Vector2.Zero,0,Color.White);
             EndShaderMode();
         }
         else Pass(view,yard,lit);
@@ -237,7 +242,7 @@ internal static unsafe partial class Program
         int Key(K key)=>IsKeyDown(key)?1:0;
         int digit=-1;
         for(int i=0;i<=9;i++) if(Press((K)((int)K.Zero+i))) digit=i;
-        return new InputFrame { Digit=digit,Backspace=Press(K.Backspace),Size=new Vector2(GetScreenWidth(),GetScreenHeight()), Mouse=GetMousePosition(),
+        return new InputFrame { Digit=digit,Hide=Press(K.Tab),Backspace=Press(K.Backspace),Size=new Vector2(GetScreenWidth(),GetScreenHeight()), Mouse=GetMousePosition(),
             Left=IsMouseButtonPressed(MouseButton.Left),Right=IsMouseButtonPressed(MouseButton.Right),
             Wheel=GetMouseWheelMove(),Pan=IsMouseButtonDown(MouseButton.Middle)?GetMouseDelta():default,
             Shift=Key(K.LeftShift)+Key(K.RightShift)>0,Pause=Press(K.Space),Follow=Press(K.F),

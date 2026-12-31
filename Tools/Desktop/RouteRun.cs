@@ -114,6 +114,13 @@ internal static partial class Program
         capture?.Invoke("wait");
         Clip(93);
         capture?.Invoke("bus");
+        if(capture!=null)
+        {
+            game.Frame(new InputFrame { Size=input.Size,Hide=true },ui,0);
+            if(ui.Items.Count!=0 || !game.Hidden) throw new Exception("Панели не скрыты");
+            capture("station");
+            game.Frame(new InputFrame { Size=input.Size,Hide=true },ui,0);
+        }
         Until(12928);
         Clip(38);
         capture?.Invoke("aboard");

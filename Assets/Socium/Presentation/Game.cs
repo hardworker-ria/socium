@@ -12,7 +12,7 @@ namespace Socium
         public float Wheel, Turn;
         public bool Left, Right, Shift, Escape, Pause, Follow, Save, Load, Build, ToggleRoof, Journal;
         public int Speed = -1, Digit = -1;
-        public bool Backspace;
+        public bool Backspace, Hide;
     }
 
     public sealed partial class Game : IDisposable
@@ -26,6 +26,7 @@ namespace Socium
         public Person Selected => State.Find(PersonId) ?? (State.People.Count>0?State.People[0]:null);
         public int Speed => client != null ? client.Speed : Timer.Speed;
         public bool Roof, Follow;
+        public bool Hidden { get; private set; }
         public Order Tool;
         public int BedRotation;
         public Cell Hover;
@@ -68,7 +69,7 @@ namespace Socium
         bool acoustics;
         public readonly List<Cell> RoofPreview=new List<Cell>();
         public readonly List<Edge> Preview = new List<Edge>();
-        public bool MarkRooms => acoustics && State.Shop!=null && !Roof;
+        public bool MarkRooms => !Hidden && acoustics && State.Shop!=null && !Roof;
         public bool Shaping => Tool==Order.Line || Tool==Order.Room || Tool==Order.Portal || Tool==Order.Partition;
         Map guestMap;
         WorldState guestState;
@@ -116,7 +117,7 @@ namespace Socium
         void Local(WorldState initial)
         {
             Server = new World(initial);
-            profile=showGrid=false;
+            Hidden=profile=showGrid=false;
             townTab=0;
             Camera=initial.District==null?new Orbit():Street();
             instant=initial.Training;
@@ -276,6 +277,12 @@ namespace Socium
                 Stage.Build(this,dt);
                 return;
             }
+            if(input.Hide)
+            {
+                Hidden=!Hidden;
+                if(Hidden) { SetTool(Order.None); audioPanel=files=journal=network=wardrobe=false; }
+            }
+            if(Hidden && (input.Escape || input.Build || input.Journal)) Hidden=false;
             if (input.Pause) SpeedTo(Speed==0?resume:0);
             if (input.Speed >= 0) SpeedTo(input.Speed);
             if (input.Save) Save();
@@ -312,13 +319,14 @@ namespace Socium
                     Tool==Order.Build && State.Shop!=null ? map.Blueprint(Shape(),Preview,out _) : map.BuildError(HoverEdge,Tool==Order.Remove);
             }
             uiHover=consumed=false;
-            Hud(input,canvas);
+            if(Hidden) canvas.Items.Clear();
+            else Hud(input,canvas);
             if (!uiHover)
             {
                 Camera.Height *= MathF.Pow(.87f,input.Wheel);
                 Camera.Constrain(State.Span);
                 if (!Follow) Camera.Center += pos-Camera.Ground(input.Mouse-input.Pan,viewport);
-                if (input.Left || input.Right) Click(input);
+                if (!Hidden && (input.Left || input.Right)) Click(input);
             }
             Camera.Constrain(State.Span);
             Stage.Build(this,dt);
