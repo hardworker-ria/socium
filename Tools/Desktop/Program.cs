@@ -305,7 +305,7 @@ internal static unsafe partial class Program
         if (args.Contains("--join")) game.Join();
         if(sheet) PortraitSheet(game,ui);
         else if (args.Contains("--record")) Record(game,ui,args.Contains("--dry-run"));
-        else if (args.Contains("--check")) CheckCoop(game,ui,args.Contains("--host"));
+        else if (args.Contains("--check")) CheckCoop(game,ui,args.Contains("--host"),args.Contains("--bedrooms"));
         else if (args.Contains("--bench")) Benchmark(game,ui);
         else if (capture)
         {

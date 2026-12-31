@@ -31,6 +31,7 @@ namespace Socium
         public List<Fact> Events;
         public bool DoorBlocked, Training;
         public Cell Bed;
+        public List<BedPlace> ExtraBeds;
         public int BedDirection;
         public int MapVersion, Balance, Planks, Stock, AppleVersion, BedVersion;
 
@@ -46,7 +47,7 @@ namespace Socium
                 if(since<0 || w.District.LastHeat>since || map!=w.MapVersion) { f.HasAir=true; f.Air=w.Air; }
             }
             foreach (var p in w.People) if (p.ChangedAt>since) f.People.Add(p);
-            if (map != w.MapVersion || since < 0) { f.HasMap=true; f.Walls=w.Walls; f.Doors=w.Doors; f.Cover=w.Cover; }
+            if (map != w.MapVersion || since < 0) { f.HasMap=true; f.ExtraBeds=w.ExtraBeds; f.Walls=w.Walls; f.Doors=w.Doors; f.Cover=w.Cover; }
             f.Events = new List<Fact>();
             for (int i = w.Journal.Count - 1; i >= 0 && w.Journal[i].Tick > since; --i) f.Events.Add(w.Journal[i]);
             f.Events.Reverse();
@@ -76,6 +77,7 @@ namespace Socium
             w.DoorBlocked = DoorBlocked;
             w.Training = Training;
             w.Bed = Bed;
+            if(HasMap || From<0) w.ExtraBeds=ExtraBeds??new List<BedPlace>();
             w.BedDirection=BedDirection;
             w.Balance = Balance;
             w.Planks = Planks;

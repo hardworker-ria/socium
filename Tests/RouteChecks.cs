@@ -219,8 +219,14 @@ internal static class RouteChecks
         To(w,4150);
         Say(w,1);
         Check(w.State.Find(6).Owner==1,"Наём");
+        w.Submit(new Command { Actor=4,Kind=Order.BuildBed,At=new Cell(8,12),Index=2 });
+        To(w,5200);
+        Check(w.State.ExtraBeds.Count==1 && !w.State.ExtraBeds[0].Building,"Кровать для сменщика");
+        w.Submit(new Command { Actor=6,Kind=Order.ClaimBed,Index=w.State.ExtraBeds[0].Key,Version=w.State.BedVersion });
+        w.Step();
+        Check(w.State.ExtraBeds[0].Resident==6,"Электрик не занял личное место");
         To(w,86500);
-        Check(w.State.Find(6).Owner==2,"Завершение найма");
+        Check(w.State.Find(6).Owner==2 && w.State.ExtraBeds[0].Resident==0,"Завершение найма и освобождение кровати");
         Reload(w);
     }
     public static void Interact()

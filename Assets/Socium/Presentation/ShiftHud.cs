@@ -12,7 +12,23 @@ namespace Socium
                 var d=State.District;
                 if(d!=null && who.Owner!=1 && d.Settled) continue;
                 bool asleep=who.Doing?.Kind==Order.Sleep && who.Doing.Phase==Phase.Using;
-                var point=(asleep?Project(State.Bed.X+.5f,.5f,State.Bed.Z+.1f):Project(who.X,.02f,who.Z))/ui.Scale;
+                var side=asleep?State.BedByKey(who.Doing.BedKey).Side:default;
+                var point=(asleep?Project(side.X+.5f,.12f,side.Z+.5f):Project(who.X,.02f,who.Z))/ui.Scale;
+                if(!asleep)
+                {
+                    foreach(var q in State.People)
+                    {
+                        if(q.Doing?.Kind!=Order.Sleep || q.Doing.Phase!=Phase.Using) continue;
+                        var head=State.BedByKey(q.Doing.BedKey).Head;
+                        var delta=Project(head.X+.5f,1,head.Z+.5f)/ui.Scale-point;
+                        if(Math.Abs(delta.X)<51 && Math.Abs(delta.Y-20)<38)
+                        {
+                            point=Project(who.X,2.1f,who.Z)/ui.Scale;
+                            point.Y-=29;
+                            break;
+                        }
+                    }
+                }
                 float y=point.Y+9;
                 if(point.X<(d==null?300:368) || point.X>width-320 || y<54 || y>height-112) continue;
                 float span=ui.Measure(who.FirstName,12,true)+21;
@@ -116,7 +132,7 @@ namespace Socium
             if(Button(p.Autonomous?"Прервать":"Автономия",x+12,buttons,121,34,!p.Autonomous)) Send(p.Autonomous?Order.Stop:Order.Resume);
             if(Button(Follow?"Вернуться":"Следовать",x+139,buttons,122,34,Follow)) Track();
             if(Button("Одежда",x+12,buttons+40,121,35,wardrobe)) wardrobe=!wardrobe;
-            if(Button("История",x+139,buttons+40,122,35,journal)) { journal=!journal; history=0; }
+            if(Button("История",x+139,buttons+40,122,35,journal)) { journal=!journal; history=0; historyCause=0; }
 
             float y=end+10;
             if(wardrobe)
@@ -135,14 +151,16 @@ namespace Socium
             else if(shift)
             {
                 var map=ViewMap;
-                bool exposed=map.SameRoom(w.Bed,Workshop.Bench) || map.OpenPortal(w.Bed,Workshop.Bench);
+                var current=p.Doing?.Kind==Order.Sleep?w.BedByKey(p.Doing.BedKey):w.ExtraBeds.Find(b=>b.Resident==p.Id);
+                var room=current.Key>0?current.Foot:w.Bed;
+                bool exposed=map.SameRoom(room,Workshop.Bench) || map.OpenPortal(room,Workshop.Bench);
                 Panel(x,y,273,138);
-                ui.Label("СПАЛЬНЯ    /    "+map.RoomArea(w.Bed)+" кв. м",x+14,y+11,13,Muted,true);
+                ui.Label("СПАЛЬНЯ    /    "+map.RoomArea(room)+" кв. м",x+14,y+11,13,Muted,true);
                 bool cutting=w.Shop.Step==JobStep.Saw && w.Find(w.Shop.Worker)?.Doing?.Phase==Phase.Using &&
                     !(w.Shop.Quiet && w.People.Exists(q=>q.Doing?.Kind==Order.Sleep));
-                string sound=!map.Sheltered(w.Bed)?"Сквозняк":!exposed?"За стеной тихо":cutting?"Слышно пилу":"Нет защиты от шума";
+                string sound=!map.Sheltered(room)?"Сквозняк":!exposed?"За стеной тихо":cutting?"Слышно пилу":"Нет защиты от шума";
                 ui.Label(sound,x+14,y+34,15,exposed?Orange:Ink,true);
-                var sleeper=w.People.Find(a=>a.Doing?.Kind==Order.Sleep);
+                var sleeper=w.People.Find(a=>a.Doing?.Kind==Order.Sleep && a.Doing.BedKey==current.Key);
                 var last=w.People.Find(a=>a.LastGain>0);
                 if(p.LastGain>0) last=p;
                 string result=sleeper!=null?sleeper.FirstName+"   /   Под шумом "+sleeper.Doing.Noise+" сек.":
@@ -170,19 +188,27 @@ namespace Socium
             Tab("Комната",Order.Room,155,83);
             Tab("Дверь",Order.Portal,242,67);
             Tab("Демонтаж",Order.Remove,313,92);
-            if(Tool!=Order.MoveBed) Tab("Перенос кровати",Order.MoveBed,409,138);
-            else if(Button("Повернуть   /   R",x+409,y-100,138,32,true,13)) BedRotation=(BedRotation+1)&3;
-            Tab("Пол и крыша",Order.Cover,551,96);
             if(State.Training)
             {
+                Tab("Перенос кровати",Order.MoveBed,409,138);
+                Tab("Пол и крыша",Order.Cover,551,96);
                 if(Button(instant?"Мгновенно":"С работой",x+651,y-100,113,32,instant,13)) instant=!instant;
             }
-            else Tab("Спальня",Order.Partition,651,113);
+            else
+            {
+                Tab("Перенос",Order.MoveBed,409,78);
+                Tab("+ Кровать",Order.BuildBed,491,87);
+                Tab("Пол и крыша",Order.Cover,582,102);
+                Tab("Спальня",Order.Partition,688,77);
+            }
+            if(BedTool && Button("Повернуть   /   R",x+617,y-54,148,34,true,13)) BedRotation=(BedRotation+1)&3;
             int units=Math.Max(1,Preview.Count);
             bool first=(Tool==Order.Line || Tool==Order.Room) && anchor==null;
             string info=Tool==Order.Remove?"Отменить проект или вернуть доску":Tool==Order.MoveBed?("1 × 2 м   /   "+BedRotation*90+"°   /   Кольцо отмечает подход"):
                 first?"Укажите начало и конец двумя щелчками":(HoverEdge.Equals(Rules.Door) && Tool==Order.Build?"Закроет выход! ":"")+
                 $"{units} м    /    {units} дос.    /    {15*units} руб.    /    Строит "+Selected.FirstName;
+            if(Tool==Order.BuildBed)
+                info=$"3 дос.    /    45 руб.    /    {BedRotation*90}°    /    "+(State.Inside(Hover)?BedConditions(Hover):"Укажите место");
             if(Tool==Order.Cover)
             {
                 int cost=Rules.RoofCost(RoofPreview.Count);

@@ -83,10 +83,11 @@ namespace Socium
             {
                 var a=p.Doing;
                 if(a?.Kind!=Order.Sleep || a.Phase!=Phase.Using) continue;
-                if(!Grid.Sheltered(State.Bed)) a.Draft++;
+                var bed=State.BedByKey(a.BedKey);
+                if(!Grid.Sheltered(bed.Foot)) a.Draft++;
                 if(Climate!=null)
                 {
-                    double air=Climate.At(State.Bed);
+                    double air=Climate.At(bed.Foot);
                     int clothing=p.Outfit==1?4:0;
                     if(air+clothing<16)
                     {
@@ -94,7 +95,7 @@ namespace Socium
                         a.Chill+=Math.Min(40,(int)Math.Ceiling(2*(16-clothing-air)));
                     }
                 }
-                if(SawRunning() && (Grid.SameRoom(State.Bed,Workshop.Bench) || Grid.OpenPortal(State.Bed,Workshop.Bench)))
+                if(SawRunning() && Exposed(bed.Foot))
                 {
                     if(a.Noise++==0)
                     {
@@ -177,6 +178,9 @@ namespace Socium
                     Record(null, remove ? "Проход открыт. Доска возвращена." :
                         (State.DoorBlocked ? "Вход заколочен. Проверьте путь." : "Стена готова. Ушла одна доска."), at:c.At);
                     return null;
+                case Order.BuildBed:
+                case Order.ClaimBed:
+                case Order.DismantleBed: return BedroomOrder(p,c);
                 case Order.MoveBed:
                     if (c.Version != State.BedVersion) return "Кровать уже перенесли";
                     string problem = Grid.BedError(c.At,c.Index);
@@ -297,12 +301,19 @@ namespace Socium
             Cell goal = Grid.Use(kind,c.At);
             if (!pie && kind == Order.Eat && (State.Stock == 0 || State.AppleVersion != c.Version)) return "Этого яблока уже нет";
             if (kind == Order.Sleep && !automatic && State.BedVersion != c.Version) return "Кровать уже перенесли";
-            if (kind == Order.Eat || kind == Order.Sleep)
+            BedPlace bed=default;
+            if(kind==Order.Sleep)
+            {
+                string error=ChooseBed(p,automatic?-1:c.Index,out bed);
+                if(error!=null) return error;
+                goal=bed.Side;
+            }
+            if (kind == Order.Eat)
             {
                 var holder = Reserved(kind);
                 if (holder != null && holder != p) return "Занято. Сейчас это нужно жителю " + holder.Name;
             }
-            if (!Grid.Usable(kind) || !Grid.Path(p.Next, goal, scratch)) return "Нет прохода. Проверьте стены и дверь.";
+            if ((kind==Order.Sleep?Grid.Closed(Edge.Between(goal,bed.Foot)):!Grid.Usable(kind)) || !Grid.Path(p.Next, goal, scratch)) return "Нет прохода. Проверьте стены и дверь.";
             if (kind == Order.Walk && Grid.Busy(goal) && goal != p.Next) return "Место занято";
             if(pie) PlatePie(p);
             Release(p);
@@ -310,12 +321,15 @@ namespace Socium
             path.AddRange(scratch);
             string why = !automatic ? "Ваш приказ" : kind == Order.Help ? "Обещание Михаилу" :
                 kind == Order.Eat ? $"Голод, сытость {p.Satiety}/100" : $"Усталость, силы {p.Energy}/100";
-            var a = new Activity { Kind = kind, Target = goal, Phase = Phase.Walking, Why = why, Automatic = automatic,
+            if(kind==Order.Sleep && State.ExtraBeds.Count>0)
+                why+=". "+(bed.Resident==p.Id?"Своя кровать":"Общая кровать")+". "+Describe(bed);
+            var a = new Activity { Kind = kind, BedKey=bed.Key, Target = goal, Phase = Phase.Walking, Why = why, Automatic = automatic,
                 Duration = kind == Order.Eat ? Yard.Apple.Duration : kind == Order.Sleep ? 400 : kind == Order.Help ? (p.Skill==2 ? 110 : 200) : 1,
                 Lease = State.Tick + 1200 };
             p.Blocked = false;
             p.Doing = a;
-            a.Cause = Record(p, why + " · " + Rules.Label(kind).ToLowerInvariant(), kind == Order.Help ? State.Roof.Cause : 0);
+            string decision=kind==Order.Sleep && State.ExtraBeds.Count>0?why+".":why+" · "+Rules.Label(kind).ToLowerInvariant();
+            a.Cause=Record(p,decision,kind==Order.Help?State.Roof.Cause:bed.Cause);
             return null;
         }
 
@@ -323,6 +337,7 @@ namespace Socium
         {
             p.ChangedAt=State.Tick;
             if(p.Doing?.Kind==Order.TownWork) Record(p,"Отвлеклись от работы. Резерв свободен.",p.Doing.Cause);
+            if(p.Doing?.BedWork==true) CancelBedWork(p);
             if(p.Doing?.Kind==Order.Production) InterruptJob(p);
             if(p.Doing?.Kind==Order.Talk) CancelConversation(p);
             if (p.Doing?.Project==true)
@@ -391,7 +406,7 @@ namespace Socium
                 return;
             }
             if (a.Phase == Phase.Waiting && p.DecideAt > State.Tick) return;
-            if (!Grid.Usable(a.Kind)) { Wait(p,"Стена мешает воспользоваться предметом."); return; }
+            if (a.Kind==Order.Sleep?Grid.Closed(Edge.Between(a.Target,State.BedByKey(a.BedKey).Foot)):!Grid.Usable(a.Kind)) { Wait(p,"Стена мешает воспользоваться предметом."); return; }
             if (p.At != a.Target)
             {
                 var path = routes[p.Id];
@@ -422,7 +437,8 @@ namespace Socium
                     State.Shop.Task+" · "+a.Why,a.Cause);
             a.Phase = Phase.Using;
             if (a.Kind == Order.Eat) p.Facing = 0;
-            if (a.Kind == Order.Sleep) p.Facing = (1+State.BedDirection)&3;
+            if (a.Kind == Order.Sleep) p.Facing = (1+State.BedByKey(a.BedKey).Direction)&3;
+            if(a.BedWork) { BedTick(p); return; }
             if(a.Kind==Order.PickFruit) p.Facing=1;
             if(a.Kind==Order.Break) p.Facing=a.Target==Rules.Seat?2:p.Skill==1?0:1;
             if(a.Kind==Order.TownWork) { RepairTick(p); return; }
@@ -460,7 +476,8 @@ namespace Socium
                 int cold=(a.Chill+a.Duration-1)/a.Duration;
                 int gain=Math.Min(100-p.Energy,Math.Max(6,68-draft-noise-cold));
                 p.LastCold=cold;
-                p.Comfort=Math.Clamp(p.Comfort+8-(draft>0?23:0)-noise/2-cold/2,0,100);
+                bool own=State.BedByKey(a.BedKey).Resident==p.Id;
+                p.Comfort=Math.Clamp(p.Comfort+(own?16:8)-(draft>0?23:0)-noise/2-cold/2,0,100);
                 p.Energy+=gain;
                 p.LastNoise=a.FirstNoise;
                 p.LastLoss=noise;
@@ -474,6 +491,7 @@ namespace Socium
                     bond.Cause=Record(p,$"{State.Find(a.Source).FirstName} мешает спать. Доверие −{noise/2}. Не хочу общаться.",cause,-noise/2);
                 }
                 string detail=noise>0?$"Пила с {Rules.Time(a.FirstNoise)}, потеря {noise} сил. ":"";
+                if(own) detail+="Своя кровать, комфорт +8. ";
                 if(cold>0) detail+=$"Холод −{cold}. ";
                 Record(p,$"{(draft==0?"Сон в доме":"Сквозняк, комната открыта")}. Силы +{gain}. "+detail,cause,gain);
             }

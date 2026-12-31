@@ -181,6 +181,7 @@ namespace Socium
                 if(Button(hurt?"Извиниться и не шуметь":"Поддержать",x+11,y+(hurt?97:72),240,40,true))
                     Send(hurt?Order.Apologize:Order.Talk);
             }
+            else if(Menu==Order.Sleep && menuBed>0) BedMenu(p);
             else if(Menu!=Order.None)
             {
                 var m=menuAt/ui.Scale;
@@ -260,6 +261,8 @@ namespace Socium
                 return State.Shop.Step==JobStep.Saw ?
                     State.Shop.Quiet && State.People.Exists(q=>q.Doing?.Kind==Order.Sleep)?"Ждёт тишины":"Собирает стол" : State.Shop.Task;
             }
+            if(a.BedWork) return a.Stage==0?"За досками":a.Kind==Order.DismantleBed?"Разбирает кровать":
+                a.Phase==Phase.Using?"Собирает кровать":"Несёт доски";
             if (a.Kind==Order.Haul) return "За доской";
             if(a.Covering) return a.Phase==Phase.Using?"Кроет крышу":"Несёт настил";
             if (a.Kind==Order.Work) return a.Phase==Phase.Using?"Строит стену":"Несёт доску";

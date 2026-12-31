@@ -39,7 +39,7 @@ namespace Socium
             if (w == null || w.Format != Rules.Format || w.Content != Rules.Content)
                 throw new NotSupportedException("Другая версия мира. Выберите новый слот.");
             if (w.Stock < 0 || w.Stock > 1 || w.Balance < 0 || w.Seller < 0 || w.AvailableWood < 0 || w.Funds < 0 || w.Tick < 0 ||
-                w.Roof == null || w.Find(w.Roof.To) == null || w.People.Count == 0 || !w.Inside(w.Bed) ||
+                w.ExtraBeds==null || w.BedVersion<0 || w.Roof == null || w.Find(w.Roof.To) == null || w.People.Count == 0 || !w.Inside(w.Bed) ||
                 (uint)w.BedDirection>3 || !w.Inside(w.Head) || !w.Inside(w.BedSide)) throw new InvalidDataException("Повреждены данные двора");
             var edges = new HashSet<Edge>();
             foreach (var e in w.Walls)
@@ -54,6 +54,22 @@ namespace Socium
                     throw new InvalidDataException("Неверная кровля");
             var grid = new Map(w);
             if(!World.ValidDistrict(w,grid)) throw new InvalidDataException("Повреждены данные посёлка");
+            var beds=new HashSet<int>();
+            var privateBeds=new HashSet<int>();
+            var occupied=new HashSet<Cell> { w.Bed,w.Head,w.BedSide };
+            foreach(var bed in w.ExtraBeds)
+            {
+                if(w.Shop==null || bed.Key<=0 || bed.Key>w.BedVersion || !beds.Add(bed.Key) ||
+                    (uint)bed.Direction>3 || !w.Inside(bed.Foot) || !w.Inside(bed.Head) || !grid.Free(bed.Side) ||
+                    !occupied.Add(bed.Foot) || !occupied.Add(bed.Head) || !occupied.Add(bed.Side) ||
+                    grid.Closed(Edge.Between(bed.Foot,bed.Side)) || grid.Closed(Edge.Between(bed.Foot,bed.Head)) ||
+                    w.Doors.Exists(e=>bed.Contains(e.At) || bed.Contains(e.Other)) ||
+                    !grid.FurnitureSite(bed.Foot) || !grid.FurnitureSite(bed.Head) ||
+                    bed.Resident!=0 && (bed.Building || w.Find(bed.Resident)?.Owner!=1 || !privateBeds.Add(bed.Resident)) ||
+                    bed.Building!=(w.AtBed(bed.Key)?.Doing.Kind==Order.BuildBed))
+                    throw new InvalidDataException("Повреждено спальное место");
+            }
+            var bedsInUse=new HashSet<int>();
             var repairs=new HashSet<Repair>();
             var shop=w.Shop;
             if(shop!=null && (!Enum.IsDefined(typeof(JobStep),shop.Step) || w.Find(shop.Lead)==null ||
@@ -90,6 +106,18 @@ namespace Socium
                 if(a.Kind==Order.Production && (shop==null || shop.Worker!=p.Id || shop.Destination!=a.Target) ||
                     a.Kind==Order.Talk && (w.Find(a.Partner)?.Doing?.Partner!=p.Id || a.Partner==p.Id))
                     throw new InvalidDataException("Потерян участник действия");
+                if(a.Kind==Order.Sleep || a.BedWork)
+                {
+                    var bed=w.BedByKey(a.BedKey);
+                    if(p.Owner!=1 || bed.Key<0 || !bedsInUse.Add(bed.Key) ||
+                        bed.Building!=(a.Kind==Order.BuildBed) || bed.Resident!=0 && bed.Resident!=p.Id ||
+                        a.Target!=(a.BedWork && a.Stage==0?Rules.Depot:bed.Side) ||
+                        a.BedWork && (bed.Key==0 || bed.Resident!=0 || !Guid.TryParseExact(a.Operation,"N",out _) ||
+                            (uint)a.Stage>1 || a.Source<0 || a.Source/100>=a.Duration ||
+                            a.Kind==Order.DismantleBed && (a.Stage!=1 || a.Duration!=BedPlace.Dismantle) ||
+                            a.Kind==Order.BuildBed && a.Duration!=(a.Stage==0?24:BedPlace.Assembly)))
+                        throw new InvalidDataException("Повреждён резерв кровати");
+                }
                 if(a.Covering)
                 {
                     if(!a.Project || a.Remaining.Count!=0) throw new InvalidDataException("Неверное задание кровельщика");
@@ -105,7 +133,7 @@ namespace Socium
                 }
                 if ((a.Project && (!Guid.TryParseExact(a.Operation,"N",out _) || !w.Inside(a.Site.At) || !a.Covering && !w.Inside(a.Site.Other)))
                     || !w.Inside(a.Target) || a.Elapsed < 0 || a.Elapsed >= a.Duration ||
-                    ((a.Kind == Order.Eat || a.Kind == Order.Sleep || a.Kind==Order.PickFruit) && !taken.Add(a.Kind)) ||
+                    ((a.Kind == Order.Eat || a.Kind==Order.PickFruit) && !taken.Add(a.Kind)) ||
                     (a.Kind == Order.Eat && w.Stock == 0)) throw new InvalidDataException("Ошибка резерва");
             }
             var operations = new HashSet<string>();
@@ -120,11 +148,19 @@ namespace Socium
             if (f.Length > 32*1024*1024 || f.Length < 50) throw new InvalidDataException("Некорректная длина файла");
             foreach (var b in Magic) if (r.ReadByte() != b) throw new InvalidDataException("Это не сохранение SOCIUM");
             int version = r.ReadInt32(), content = r.ReadInt32();
-            if (version != Rules.Format || content != Rules.Content) throw new NotSupportedException("Несовместимый слот");
+            if ((version != 1 && version != Rules.Format) || content != Rules.Content) throw new NotSupportedException("Несовместимый слот");
             string expected = r.ReadString();
             byte[] data = r.ReadBytes((int)(f.Length - f.Position));
             if (Digest(data) != expected) throw new InvalidDataException("Слот повреждён. Доступна резервная копия.");
             var state = Wire<WorldState>.Decode(data);
+            if(state.Format!=version || state.Content!=content) throw new InvalidDataException("Заголовок не соответствует миру");
+            // Format 1 had a single bed. Its position and direction are still key 0.
+            if(version==1)
+            {
+                if(state.ExtraBeds.Count!=0 || state.People.Exists(p=>p.Doing!=null && (p.Doing.BedWork || p.Doing.BedKey!=0)))
+                    throw new InvalidDataException("Спальные места не соответствуют версии");
+                state.Format=Rules.Format;
+            }
             Validate(state);
             return state;
         }

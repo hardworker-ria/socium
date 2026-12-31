@@ -57,6 +57,7 @@ namespace Socium
         Client client;
         Host host;
         float messageTime;
+        bool pausedNotice;
         long savedAt;
         int slot, autoSlot;
         Orbit previous;
@@ -95,7 +96,11 @@ namespace Socium
         void SetTool(Order tool)
         {
             Tool=tool;
-            if(tool==Order.MoveBed) BedRotation=State.BedDirection;
+            if(BedTool)
+            {
+                Roof=false;
+                BedRotation=tool==Order.BuildBed?0:State.BedDirection;
+            }
             anchor=null;
             Menu=Order.None;
             Preview.Clear();
@@ -141,6 +146,7 @@ namespace Socium
         }
         public void Tell(string s)
         {
+            pausedNotice=false;
             messageTime = 4;
             Message = s;
         }
@@ -155,7 +161,7 @@ namespace Socium
         {
             bool answer=kind==Order.Accept || kind==Order.Decline || kind==Order.PaidHelp || kind==Order.Postpone;
             var c = new Command { Kind = kind, Actor = answer ? State.Roof.To : PersonId,
-                At = kind == Order.Walk ? menuCell : kind == Order.MoveBed || kind==Order.Cover ? Hover :
+                At = kind == Order.Walk ? menuCell : kind == Order.MoveBed || kind==Order.BuildBed || kind==Order.Cover ? Hover :
                     kind == Order.Build || kind == Order.Plan || kind == Order.Remove ? HoverEdge.At : default,
                 Vertical = HoverEdge.Vertical, Index = index, Append = append,
                 Version = Menu!=Order.None && Menu==kind ? menuVersion :
@@ -166,13 +172,20 @@ namespace Socium
             if((kind==Order.Pack || kind==Order.ServePie) && State.District!=null) c.Version=State.District.Food.Revision;
             if(kind==Order.PowerPriority && State.District!=null) c.Version=State.District.ElectricalVersion;
             if(kind==Order.Answer && State.District!=null) c.Version=(int)State.District.Revision;
-            if(kind==Order.MoveBed) c.Index=BedRotation;
+            if(kind==Order.BuildBed || kind==Order.ClaimBed || kind==Order.DismantleBed)
+                c.Version=Menu==Order.Sleep?menuVersion:State.BedVersion;
+            if(kind==Order.MoveBed || kind==Order.BuildBed) c.Index=BedRotation;
+            if(kind==Order.Sleep) c.Index=Menu==Order.Sleep?menuBed:-1;
             if(kind==Order.Contribute) c.Version=(int)Selected.Wallet;
             if(kind==Order.Talk || kind==Order.Apologize) c.Index=partner;
             if(kind==Order.Partition || kind==Order.Portal || kind==Order.Line || kind==Order.Room) c=Shape();
             if (client != null) client.Submit(c);
             else Server.Submit(c);
-            if (Speed == 0) Tell("Приказ в плане. Пробел продолжит игру.");
+            if(Speed==0)
+            {
+                Tell(client!=null?"Приказ отправлен. Хост поставил время на паузу.":"Приказ в плане. Пробел продолжит игру.");
+                pausedNotice=true;
+            }
             Menu = Order.None;
         }
         public void StartHost()
@@ -270,6 +283,7 @@ namespace Socium
                     savedAt = State.Tick;
                 }
             }
+            if(pausedNotice && Speed!=0) { messageTime=0; pausedNotice=false; }
             Listen();
             float dt = Math.Min(.15f,seconds);
             AnimationTime += dt * Math.Min(2,Speed);
@@ -293,7 +307,7 @@ namespace Socium
             if (input.Speed >= 0) SpeedTo(input.Speed);
             if (input.Save) Save();
             if (input.Load) Load();
-            if(input.ToggleRoof && Tool==Order.MoveBed) BedRotation=(BedRotation+1)&3;
+            if(input.ToggleRoof && BedTool) BedRotation=(BedRotation+1)&3;
             else if(input.ToggleRoof) Roof=!Roof;
             if (input.Journal) { journal=!journal; history=0; historyCause=0; }
             if (input.Build) SetTool(Tool==Order.Build ? Order.None : Order.Build);
@@ -321,7 +335,7 @@ namespace Socium
             {
                 var map=ViewMap;
                 Preview.Clear();
-                PreviewError = Tool==Order.Cover?map.CoverError(Hover,RoofPreview):Shaping ? map.Blueprint(Shape(),Preview,out _) : Tool==Order.MoveBed ? map.BedError(Hover,BedRotation) :
+                PreviewError = Tool==Order.Cover?map.CoverError(Hover,RoofPreview):Shaping ? map.Blueprint(Shape(),Preview,out _) : BedTool ? map.BedError(Hover,BedRotation,Tool==Order.BuildBed) :
                     Tool==Order.Build && State.Shop!=null ? map.Blueprint(Shape(),Preview,out _) : map.BuildError(HoverEdge,Tool==Order.Remove);
             }
             uiHover=consumed=false;
@@ -348,7 +362,7 @@ namespace Socium
                 else if((Tool==Order.Room || Tool==Order.Line) && anchor==null && State.Inside(Hover))
                     anchor=Tool==Order.Room ? new Edge(Hover) : HoverEdge;
                 else if (PreviewError!=null) Tell(PreviewError);
-                else { Send(Tool==Order.Build && !instant ? Order.Plan : Tool); if (Shaping || Tool==Order.MoveBed || Tool==Order.Cover) SetTool(Order.None); }
+                else { Send(Tool==Order.Build && !instant ? Order.Plan : Tool); if (Shaping || BedTool || Tool==Order.Cover) SetTool(Order.None); }
                 return;
             }
             bool Hit(float x,float y,float z,float r) =>
@@ -370,7 +384,6 @@ namespace Socium
             }
             menuAt=input.Mouse;
             menuCell=Hover;
-            var b=State.Bed;
             bool house=Hover.X>=8 && Hover.X<15 && Hover.Z>=11 && Hover.Z<16;
             if(State.District!=null && input.Right)
             {
@@ -402,7 +415,7 @@ namespace Socium
             if(State.Shop!=null && (Hover==new Cell(7,7) || Hit(7.5f,1.66f,7.5f,1.14f))) Menu=Order.PickFruit;
             else if(State.Shop!=null && (Hover==new Cell(12,7) || Hit(12.5f,.25f,7.5f,.46f))) Menu=Order.Timber;
             else if (!Roof && (Hit(10.5f,.951f,13.31f,.687f) || Hover==Rules.Table)) Menu=Meal;
-            else if ((!Roof || !house) && (Hit(b.X+.5f,.52f,b.Z+.5f,.68f) || Hit(State.Head.X+.5f,.56f,State.Head.Z+.5f,.7f))) Menu=Order.Sleep;
+            else if ((!Roof || !house) && PickBed(input.Mouse)) Menu=Order.Sleep;
             else if (input.Right && State.Inside(Hover)) Menu=Order.Walk;
             menuVersion=Menu==Order.Sleep?State.BedVersion:State.AppleVersion;
         }

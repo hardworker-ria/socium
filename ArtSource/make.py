@@ -475,6 +475,7 @@ model('Sheet')
 box((0,0,0),(1,.073,1),'505859',.006)
 for i in range(8): box(((i-3.5)*.125,.038,0),(.056,.026,1),'686f6f',.004)
 exec((root/'ArtSource/terminus.py').read_text())
+exec((root/'ArtSource/bedroom.py').read_text())
 model('Metre')
 box((0,.5,0),(1,1,1),'white',0)
 

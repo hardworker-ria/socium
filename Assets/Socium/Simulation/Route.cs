@@ -229,6 +229,7 @@ namespace Socium
             {
                 Release(tech);
                 tech.Queue.Clear();
+                RelinquishBedroom(tech);
                 tech.Owner=2;
                 tech.Autonomous=true;
             }

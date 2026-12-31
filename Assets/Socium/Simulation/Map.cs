@@ -7,6 +7,7 @@ namespace Socium
     {
         readonly WorldState w;
         readonly HashSet<Edge> walls = new HashSet<Edge>();
+        readonly HashSet<Cell> furniture = new HashSet<Cell>();
         readonly HashSet<Cell> busy = new HashSet<Cell>();
         // Indexed min-heap. A shorter route updates the same entry, keeping its
         // original sequence number for deterministic equal-score searches.
@@ -87,6 +88,8 @@ namespace Socium
             walls.Clear();
             foreach (var e in w.Walls) walls.Add(e);
             if (w.DoorBlocked) walls.Add(Rules.Door);
+            furniture.Clear();
+            foreach(var bed in w.ExtraBeds) { furniture.Add(bed.Foot); furniture.Add(bed.Head); }
             busy.Clear();
             foreach (var p in w.People) if(!p.Away) Occupy(p);
         }
@@ -115,12 +118,14 @@ namespace Socium
         }
         bool ConnectedDistrict(List<Cell> path)
         {
+            foreach(var bed in w.ExtraBeds)
+                if(!Path(Rules.Depot,bed.Side,path)) return false;
             if(w.District==null) return true;
             foreach(var task in Tasks.All) if(!Path(Rules.Depot,task.Site,path)) return false;
             foreach(var r in w.District.Neighbours) if(!Path(Rules.Depot,r.Home,path)) return false;
             return true;
         }
-        public bool Free(Cell c) => w.Inside(c) && !fixedCells[Index(c)] && c != (previewBed??w.Bed) && c != (previewHead??w.Head) && !Fixed(c) && (w.Shop==null || c!=Workshop.Bench);
+        public bool Free(Cell c) => w.Inside(c) && !fixedCells[Index(c)] && (furniture.Count==0 || !furniture.Contains(c)) && c != (previewBed??w.Bed) && c != (previewHead??w.Head) && !Fixed(c) && (w.Shop==null || c!=Workshop.Bench);
         public Cell Use(Order kind, Cell at) => kind switch
         {
             Order.Eat => Rules.Table.Offset(0,-1),
@@ -192,20 +197,36 @@ namespace Socium
                 || e.Equals(Edge.Between(Rules.Table,Use(Order.Eat,default))) || e.Equals(Edge.Between(Rules.Depot,Rules.Depot.Offset(0,-1)))))
                 return "Перекрыт доступ к предмету";
             if(w.Shop!=null && e.Equals(Edge.Between(Rules.Seat,Rules.Seat.Offset(0,1)))) return "Мешает скамейка";
+            foreach(var bed in w.ExtraBeds)
+                if(bed.Crosses(e)) return "Мешает кровать или подход к ней";
             if (e.Equals(Edge.Between(w.Bed, w.Head))) return "Мешает кровать";
             foreach (var p in w.People)
                 if (p.Stride > 0 && Edge.Between(p.At,p.Next).Equals(e)) return "Здесь проходит человек";
             return null;
         }
-        public string BedError(Cell c,int facing=0)
+        public bool FurnitureSite(Cell c) => w.Inside(c) && !Fixed(c) && !fixedCells[Index(c)] &&
+            (w.District==null || District.Shared(c) && !District.InHall(c)) && c!=Rules.Door.At && c!=Rules.Door.Other &&
+            c!=Workshop.Bench && c!=Workshop.Station && c!=Rules.Depot && c!=Rules.Gate &&
+            c!=Use(Order.Eat,default) && c!=Rules.Orchard;
+        public string BedError(Cell c,int facing=0,bool add=false)
         {
+            if(add)
+            {
+                if(w.Shop==null) return "В учебном дворе одна кровать";
+                if(w.AvailableWood<BedPlace.Wood || w.Funds<BedPlace.Cost) return "Нужно 3 доски и 45 руб.";
+            }
             if(w.District!=null && (!District.Shared(c) || !District.Shared(Rules.Step(c,facing)))) return "Это земля соседей";
-            if(w.Assigned(Repair.Radiator)!=null) return "Дождитесь переноса батареи";
+            if(!add && w.Assigned(Repair.Radiator)!=null) return "Дождитесь переноса батареи";
             if((uint)facing>3) return "Неверный поворот";
             var head=Rules.Step(c,facing);
             var side=Rules.Step(c,facing+3);
             if(w.District!=null && (District.InHall(c)||District.InHall(head))) return "Это зал ожидания";
-            foreach (var p in w.People) if (p.Doing?.Kind == Order.Sleep) return "Кровать занята";
+            if(!add && w.AtBed(0)!=null) return "Кровать занята";
+            if(add && (!FurnitureSite(c) || !FurnitureSite(head))) return "Для кровати нужно свободное место";
+            if(add && Overlaps(w.MainBed)) return "Мешает основная кровать";
+            foreach(var bed in w.ExtraBeds) if(Overlaps(bed)) return "Мешает другая кровать или её подход";
+            bool Overlaps(BedPlace bed) => bed.Contains(c) || bed.Contains(head) || bed.Contains(side) ||
+                bed.Side==c || bed.Side==head || bed.Side==side;
             if(w.Shop!=null && (c==Workshop.Bench || head==Workshop.Bench || side==Workshop.Bench || c==Workshop.Station || head==Workshop.Station ||
                 w.Shop.Dropped && (c==w.Shop.Cargo || head==w.Shop.Cargo))) return "Мешает мастерская или груз";
             if (!w.Inside(c) || !w.Inside(head) || !w.Inside(side) || Fixed(c) || Fixed(head) || Fixed(side) || fixedCells[Index(c)] || fixedCells[Index(head)] || fixedCells[Index(side)]
@@ -218,6 +239,11 @@ namespace Socium
             var planned=Preview();
             planned.previewBed=c;
             planned.previewHead=head;
+            if(add)
+            {
+                planned.furniture.Add(w.Bed);
+                planned.furniture.Add(w.Head);
+            }
             foreach(var who in w.People)
             {
                 var job=who.Doing;
@@ -231,7 +257,7 @@ namespace Socium
             }
             var path=new List<Cell>();
             bool Reach(Cell dest) => planned.Path(Rules.Depot,dest,path);
-            if(!Reach(side) || !Reach(Workshop.Station) || !Reach(Rules.Gate) || !Reach(Use(Order.Eat,default))
+            if(!Reach(side) || add && !Reach(w.BedSide) || !Reach(Workshop.Station) || !Reach(Rules.Gate) || !Reach(Use(Order.Eat,default))
                 || !Reach(Rules.Orchard)) return "Перекрыт подход к мебели или выход";
             if(!planned.ConnectedDistrict(path)) return "Исчезнет проход к остановке или мастерской";
             foreach(var person in w.People) if(!Reach(person.Next)) return "Житель останется без прохода";

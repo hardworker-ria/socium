@@ -8,7 +8,7 @@ using static Raylib_cs.Raylib;
 
 internal static partial class Program
 {
-    static void CheckCoop(Game game,Canvas ui,bool host)
+    static void CheckCoop(Game game,Canvas ui,bool host,bool bedrooms)
     {
         var time=Stopwatch.StartNew();
         var input=new InputFrame { Size=new Vector2(GetScreenWidth(),GetScreenHeight()) };
@@ -16,7 +16,9 @@ internal static partial class Program
         {
             while(!done())
             {
-                if(time.ElapsedMilliseconds>30000) throw new TimeoutException(game.Message);
+                if(time.ElapsedMilliseconds>30000)
+                    throw new TimeoutException(game.State.Tick+" · "+game.Message+" · "+
+                        string.Join(", ",game.State.People.Select(p=>p.FirstName+" "+p.Doing?.Kind)));
                 game.Frame(input,ui,dt);
                 Thread.Sleep(4);
             }
@@ -39,6 +41,73 @@ internal static partial class Program
             game.Frame(input,ui,0);
             input.Left=false;
             game.Frame(input,ui,0);
+        }
+        if(bedrooms)
+        {
+            var w=game.State;
+            game.Camera=new Orbit { Center=new Vector3(11.45f,.65f,13.2f),Height=7.6f,Angle=.14f,Tilt=.88f };
+            game.PersonId=host?4:1;
+            game.Frame(input,ui,0);
+            void Hit(string title)
+            {
+                var item=ui.Items.LastOrDefault(x=>x.Text==title);
+                if(item.Text==null) throw new Exception("Нет кнопки "+title+" · "+game.Message);
+                Click(new Vector2(item.X,item.Y+5)*ui.Scale);
+            }
+            if(host)
+            {
+                Hit("Перегородка   /   5 досок");
+                Click(game.Project(12,0,13));
+                Wait(()=>game.Server.Pending==2,0);
+                game.SpeedTo(4);
+            }
+            else
+            {
+                Hit("Строить");
+                Hit("+ Кровать");
+                Hit("Повернуть   /   R");
+                Hit("Повернуть   /   R");
+                Click(game.Project(8.5f,0,12.5f));
+            }
+            Wait(()=>w.ExtraBeds.Count==1 && !w.ExtraBeds[0].Building && w.Doors.Count==1 && w.Projects==0,.1f);
+            if(w.Balance!=20000 || w.Planks!=0 || w.ExtraBeds[0].Foot!=new Cell(8,12) ||
+                game.ViewMap.SameRoom(w.Bed,w.ExtraBeds[0].Foot)) throw new Exception("Разная планировка спальни");
+            if(host)
+            {
+                game.SpeedTo(0);
+                Wait(()=>game.Server.Pending==1,0);
+                game.SpeedTo(1);
+            }
+            else
+            {
+                Click(game.Project(8.5f,.56f,11.5f));
+                Hit("Закрепить · Лев");
+            }
+            Wait(()=>w.ExtraBeds[0].Resident==1,.1f);
+            if(host)
+            {
+                game.SpeedTo(0);
+                Hit("Лечь спать");
+                Wait(()=>game.Server.Pending==2,0);
+                game.SpeedTo(2);
+            }
+            else
+            {
+                Click(game.Project(8.5f,.56f,11.5f));
+                Hit("Поспать");
+            }
+            bool Asleep(int key,int actor) => w.AtBed(key)?.Id==actor && w.Find(actor).Doing.Elapsed>=55;
+            Wait(()=>Asleep(0,4) && Asleep(w.ExtraBeds[0].Key,1),.05f);
+            if(host)
+            {
+                if(w.Processed.Count!=5 || w.Processed.Any(r=>!r.Accepted)) throw new Exception("Очередь приказов спальни");
+                game.SpeedTo(0);
+                for(int i=0;i<8;i++) { game.Frame(input,ui,0); Thread.Sleep(20); }
+            }
+            Render(game,ui);
+            TakeScreenshot(host?"bed-host.png":"bed-guest.png");
+            Console.WriteLine("COOP BEDROOMS OK "+(host?"host":"client")+" tick "+w.Tick+" balance "+w.Balance);
+            return;
         }
         if(game.State.District!=null)
         {

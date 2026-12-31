@@ -25,10 +25,18 @@ internal static class Program
     {
         while (w.State.Tick < until) w.Step();
     }
+    static void Bedrooms()
+    {
+        Test("Новая кровать, конфликт планов, отмена, личное место и демонтаж",BedroomChecks.Build);
+        Test("Сон вдвоём в разных комнатах, шум, причина и загрузка",BedroomChecks.Rest);
+        Test("В мороз житель предпочитает тепло своему месту",BedroomChecks.WinterNight);
+        Test("Выбор и личная кровать через интерфейс, поворот и поза сна",BedroomChecks.Controls);
+    }
     static void Main(string[] args)
     {
         if (args.Length != 0 && args[0] == "guest") { Guest(int.Parse(args[1]), int.Parse(args[2])); return; }
         if (args.Length != 0 && args[0] == "district-bench") { DistrictBench(); return; }
+        if (args.Length != 0 && args[0] == "bedrooms") { Bedrooms(); return; }
         if (args.Length != 0 && args[0] == "bench") { Bench(); return; }
         Test("Выбор → дверь → яблоко → причина", () =>
         {
@@ -231,6 +239,7 @@ internal static class Program
         Test("Пирожок в очереди, сохранение и конкурирующие команды",FoodStorageChecks.QueuedMeals);
         Test("Приоритет сна не расходует запасы еды",FoodStorageChecks.SleepBeforeFood);
         Test("Диск, питание и проверка целостности данных тепла",Winter.Persistence);
+        Bedrooms();
         Console.WriteLine($"Прошло {passed} проверок");
     }
 
