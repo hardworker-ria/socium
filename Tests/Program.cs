@@ -183,6 +183,8 @@ internal static class Program
         });
         Test("Хост и два отдельных процесса, повтор, версия и переподключение",Network);
         Test("Гость отменяет доставку в зал, повтор, отклонение старой и будущей версий",CoopWorkshop.CancelDelivery);
+        Test("Слот протокола 8, брошенный стол, передача доставки и расчёт",WorkshopContinuity.Legacy);
+        Test("Смена сборщика, спор двух игроков и влияние на срок сдачи",WorkshopContinuity.Contention);
         Test("Геометрия, две фигуры и 48 сочетаний внешности",Controls.Art);
         Test("Полный ввод в 1366×768",()=>Controls.Input(1366,768));
         Test("Полный ввод в 1920×1080",()=>Controls.Input(1920,1080));
