@@ -80,6 +80,49 @@ namespace Socium
                 Shade(axis,z,1.52f,.73f);
             }
         }
+        // The wind travels down the street. Each frame starts from the planted transform.
+        static float Gust(float t,float x,float z)
+        {
+            float phase=t+.131f*x+.044f*z;
+            return .48f+.31f*MathF.Sin(phase*.79f)+.21f*MathF.Sin(phase*1.83f+.8f);
+        }
+
+        static M WindPose(M m,string species,float t,bool rain)
+        {
+            float phase=1.37f*m.M41+2.21f*m.M43;
+            float gust=Gust(t,m.M41,m.M43);
+            float flutter=MathF.Sin(t*3.4f+phase)+.42f*MathF.Sin(t*5.7f-.61f*phase);
+            float bend=species switch {
+                "Weeds" or "Ditch"=>.32f, "Bush"=>.091f, "Fir"=>.024f, "BareTree"=>.019f, _=>.048f
+            };
+            bend*=m.M22*(rain?1f:.62f);
+            // Wind displacement grows with height, leaving the roots in place.
+            m.M21-=bend*(.05f+gust*gust+.17f*flutter);
+            m.M23+=bend*(.21f*MathF.Sin(t*1.62f+phase)-.26f*gust);
+            return m;
+        }
+
+        void ShedLeaves(M tree,float t)
+        {
+            float x=tree.M41,z=tree.M43;
+            for(int i=0;i<4;i++)
+            {
+                float seed=.39f*x+.72f*z+2.39f*i;
+                float cycle=t*(.203f+.038f*MathF.Sin(seed))+seed;
+                float batch=MathF.Floor(cycle);
+                float v=cycle-batch;
+                float size=Ease(v*8)*Ease((1-v)*9);
+                if(size<.04f) continue;
+                float phase=seed+batch*2.4f;
+                float flutter=v*19+phase;
+                float drift=v*(3.25f+1.52f*Gust(t-v*4,x,z));
+                float dx=.81f*MathF.Cos(phase)-drift+.31f*MathF.Sin(flutter);
+                float dz=.71f*MathF.Sin(phase)+.31f*MathF.Cos(flutter)-v*(z<9?2.45f:.41f);
+                float dy=.081f+tree.M22*(1-v)*(4.66f+.62f*MathF.Sin(phase)+.28f*MathF.Cos(flutter));
+                Put("Falling",M.CreateScale(size)*Z(.93f*MathF.Sin(flutter))*X(phase+v*9)*Y(v*12)*T(x+dx,dy,z+dz));
+            }
+        }
+
         void Town(Game game)
         {
             if(district.Count==0) StreetProps();
@@ -87,6 +130,7 @@ namespace Socium
             var d=w.District;
             var c=game.Camera;
             float t=game.AnimationTime;
+            bool rain=d.Rain(w.Tick);
             foreach(var prop in district)
             {
                 var m=prop.Matrix;
@@ -96,7 +140,19 @@ namespace Socium
                 {
                     if(c.Height>25 || MathF.Abs(V.Dot(pos,c.Up))>c.Height*.5f+3) continue;
                 }
-                Parts.Add(prop);
+                switch(prop.Name)
+                {
+                    case "Birch0": case "Birch1": case "Birch2":
+                        if(c.Height<=25 && MathF.Abs(V.Dot(pos,c.Right))<c.Height*1.3f+6 &&
+                            MathF.Abs(V.Dot(pos,c.Up))<c.Height*.5f+6) ShedLeaves(m,t);
+                        break;
+                    case "BareTree": case "Fir": case "Bush": case "Weeds": case "Ditch":
+                        break;
+                    default:
+                        Parts.Add(prop);
+                        continue;
+                }
+                Put(prop.Name,WindPose(m,prop.Name,t,rain));
             }
             long ticks=w.Tick-d.Start;
             float bus=BusPosition(w);
@@ -142,17 +198,11 @@ namespace Socium
                     for(int i=0;i<6;i++)
                     {
                         float v=(t*.57f+i/6f)%1;
+                        float drift=.62f+.85f*Gust(t-v*1.75f,24.5f,11.68f);
                         Put("Smoke",M.CreateScale(.35f+.82f*MathF.Sin(v*MathF.PI))*Y(t+v)*
-                            T(24.5f+.77f*v*v+.085f*MathF.Sin(v*8+t),3.29f+v*1.53f,11.68f+.24f*v));
+                            T(24.5f-drift*v*v+.085f*MathF.Sin(v*8+t),3.29f+v*1.53f,11.68f-.24f*v));
                     }
                 }
-            }
-            for(int i=0;i<32;i++)
-            {
-                float v=(t*.25f+i*.1337f)%1, x=5+i*11%23;
-                float z=6+i*7%13;
-                if(z>=8 && z<16 && x>=8 && x<15 || z>=8 && z<12 && x>=20 && x<26) continue;
-                Put("Falling",Z(v*14)*X(i+v*9)*T(x+v*2+.32f*MathF.Cos(i+t),.08f+(1-v)*3.24f,z+.4f*MathF.Sin(i+t)));
             }
         }
     }

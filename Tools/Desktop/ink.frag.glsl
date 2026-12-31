@@ -14,7 +14,6 @@ float difference(vec4 a, vec4 b) {
     return max(3.1*max(b.a-a.a,0.),dot(d,vec3(.23,.43,.14))-.053);
 }
 float rain(vec2 p,float speed) {
-    p.x-=p.y*.237;
     p.y+=paper.y*speed;
     vec2 cell=floor(p);
     vec2 v=fract(p);
@@ -47,7 +46,10 @@ void main() {
     col*=1.067-.372*dot(radial,radial);
     col+=.036*grain+.018*ink;
     if(paper.x>.0) {
-        float wet=rain(p/vec2(9.,27.),22.)+.67*rain(p/vec2(6.,16.),29.);
+        float gust=.48+.31*sin(.79*paper.y)+.21*sin(1.83*paper.y+.8);
+        vec2 drops=(p-.5*pixels)*clamp(sqrt(paper.z/14.),.77,1.26);
+        drops.x-=drops.y*(.054+.105*gust);
+        float wet=rain(drops/vec2(9.,27.),22.)+.67*rain(drops/vec2(6.,16.),29.);
         col+=vec3(.78,.89,1.)*wet*paper.x*.146;
     }
     finalColor=vec4(clamp(col,0.,1.),1.);

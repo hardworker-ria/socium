@@ -60,18 +60,43 @@ float pool(vec3 p,vec3 at,float radius) {
     vec3 delta=(p-at)/radius;
     return 1./(1.+dot(delta,delta));
 }
+// One impact at a time in each 0.8 m patch. Move the centre only between waves.
+float raindrop(vec2 point,float pixel) {
+    vec2 uv=point*1.25, cell=floor(uv);
+    float seed=grain(cell*vec2(23.,31.));
+    float cycle=traffic.y*(.83+.47*seed)+seed*13.;
+    float age=fract(cycle);
+    vec2 centre=.24+.52*fract(seed*vec2(13.71,73.23)+floor(cycle)*vec2(.573,.794));
+    float wave=length(fract(uv)-centre)-(.018+.235*age);
+    float width=.008+1.24*pixel;
+    float rim=1.-smoothstep(.0,width,abs(wave));
+    float echo=1.-smoothstep(.0,width,abs(wave+.052));
+    return (rim+.42*echo)*smoothstep(.03,.16,age)*(1.-smoothstep(.34,.88,age))
+        *(1.-smoothstep(.02,.048,pixel));
+}
+
 vec3 blockPrint(vec3 base,vec3 p,vec3 n,float lit,float ndl,float shade) {
     float wet=town.y;
     float day=daylight;
     float m=grain(p.xz*1.72)-.5;
     float mottled=grain(p.xz*6.32)-.5;
     bool outside=p.z<8. || p.z>12. || p.x<20. || p.x>26.;
-    if (p.y<.03 && p.y>0. && p.z<5.13) {
-        float ruts=.127*sin(p.z*4.932)+.064*sin(p.z*8.46);
-        float puddle=smoothstep(.16,.35,grain(p.xz*.82)-.5+m*.51+mottled*.26+ruts);
-        base=base*(1.-puddle*.27+grain(p.xz*58.)*.18+m*.23+mottled*.27)+vec3(.037,.067,.088)*puddle;
-        float ripples=grain(p.xz*vec2(9.,41.)+traffic.y*1.2);
-        base=mix(base,vec3(.48,.57,.62)+.137*ripples,.51*wet*puddle);
+    float water=0., impact=0.;
+    float pixel=wet>0.?length(dFdx(p.xz)):0.;
+    if(p.y<.026 && p.y>0. && p.z<4.93 && n.y>.78) {
+        base*=.98+grain(p.xz*58.)*.18+m*.23+mottled*.27;
+        if(wet>0.) {
+            // Water gathers in the wheel tracks and near the kerb, leaving the markings readable.
+            float rut=min(abs(abs(p.z-1.)-.55),abs(abs(p.z-3.54)-.67));
+            float low=grain(p.xz*vec2(.38,.84)+.17*m)+.39*m+.138*mottled;
+            low+=.145*(1.-smoothstep(.03,.33,rut))+.21*smoothstep(4.39,4.87,p.z);
+            water=smoothstep(.614,.788,low)*(1.-smoothstep(.46,.69,base.r));
+            if(water>0.) {
+                float streak=grain(p.xz*vec2(3.2,46.)+traffic.y*.47);
+                base=mix(base,vec3(.414,.509,.553)+.135*streak,.53*water);
+                impact=water*raindrop(p.xz,pixel);
+            }
+        }
     }
     float band=mix(.53,.87,smoothstep(.19,.28,ndl+(.044*m)));
     vec3 sunColor=vec3(1.,.823,.577);
@@ -83,6 +108,7 @@ vec3 blockPrint(vec3 base,vec3 p,vec3 n,float lit,float ndl,float shade) {
     c=mix(c,vec3(dot(c,vec3(.27,.57,.16))),.128+.056*wet);
     c=vec3(.041,.054,.075)+max(vec3(0.),c-.087)*1.05;
     c+=vec3(.044,.045,.045)*(1.-day)*smoothstep(.2,.8,p.y);
+    c+=vec3(.031,.047,.061)*water+vec3(.138,.172,.181)*impact;
     float glow=pool(p,vec3(11.9,1.4,13.7),2.72)*homePower*1.14;
     if(!outside && town.w>.0) {
         float fire=pool(p,vec3(24.5,.84,11.02),1.96)*(1.12+.071*sin(traffic.y*9.));
@@ -95,7 +121,7 @@ vec3 blockPrint(vec3 base,vec3 p,vec3 n,float lit,float ndl,float shade) {
         vec2 delta=p.xz-vec2(26.5,4.15);
         float cone=.1+max(0.,3.97-p.y)*.87;
         glow+=smoothstep(.0,.73,1.-dot(delta,delta)/(cone*cone))*.844;
-        if(p.y<.062) glow+=wet*.73*exp(-abs(delta.x)*2.1-abs(delta.y)*.49)*grain(p.xz*vec2(4.,56.));
+        if(p.y<.062) glow+=wet*(.21+water*1.67+impact)*exp(-abs(delta.x+.41*mottled)*2.1-abs(delta.y)*.49)*grain(p.xz*vec2(4.,56.));
         if(lamp>.92 && p.y<4.) c=vec3(1.,.94,.76);
     }
     if(traffic.x>-30.) {
